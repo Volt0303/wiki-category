@@ -260,3 +260,39 @@ class TestWikipediaDownloader:
         """Test get_download_info rejects invalid URLs"""
         result = downloader.get_download_info(url="https://malicious.example.com/fake.xml.bz2")
         assert result is None
+    
+    def test_normalize_rate_limit_user_friendly_formats(self, downloader):
+        """Test rate limit normalization from user-friendly to curl format"""
+        test_cases = [
+            ("5MB", "5M"),
+            ("500KB", "500K"),
+            ("2GB", "2G"),
+            ("1024B", "1024B"),
+            ("1.5MB", "1.5M"),
+            ("100kb", "100K"),  # lowercase
+            ("50 MB", "50M"),   # with space
+        ]
+        
+        for input_rate, expected_output in test_cases:
+            result = downloader._normalize_rate_limit(input_rate)
+            assert result == expected_output, f"Input: {input_rate}, Expected: {expected_output}, Got: {result}"
+    
+    def test_normalize_rate_limit_curl_formats(self, downloader):
+        """Test rate limit normalization preserves curl formats"""
+        curl_formats = ["5M", "500K", "2G", "1024B", "1.5M"]
+        
+        for rate in curl_formats:
+            result = downloader._normalize_rate_limit(rate)
+            assert result == rate, f"Curl format {rate} should be preserved, got {result}"
+    
+    def test_normalize_rate_limit_edge_cases(self, downloader):
+        """Test rate limit normalization edge cases"""
+        # Empty or None
+        assert downloader._normalize_rate_limit("") == ""
+        assert downloader._normalize_rate_limit("   ") == ""
+        
+        # Invalid formats should be returned as-is (fallback behavior)
+        invalid_formats = ["invalid", "5XB", "notanumber"]
+        for invalid in invalid_formats:
+            result = downloader._normalize_rate_limit(invalid)
+            assert result == invalid.strip().upper(), f"Invalid format {invalid} should be returned as-is"
