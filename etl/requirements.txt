@@ -10,3 +10,4 @@ tiktoken==0.11.0
 numpy==2.3.3
 psycopg2==2.9.9
 typer==0.19.2
+wikiextractor==3.0.6
