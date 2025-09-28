@@ -1,19 +1,19 @@
 FROM node:22
 
-# 作業ディレクトリを作成
+# Create working directory
 WORKDIR /app
 
-# 必要なパッケージをイメージ内に永続化
+# Persist necessary packages in image
 RUN apt-get update && apt-get install -y git && rm -rf /var/lib/apt/lists/*
 
-# package.json だけコピー（キャッシュ効率化）
+# Copy package.json only (for cache efficiency)
 COPY package*.json ./
 
-# グローバルツールをインストール
+# Install global tools
 RUN npm install -g vercel
 
-# 必要なポートを開ける
+# Open necessary ports
 EXPOSE 3000
 
-# devcontainer対応
+# devcontainer support
 CMD ["sleep", "infinity"]

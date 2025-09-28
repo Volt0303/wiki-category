@@ -1,8 +1,8 @@
 {
     "name": "wiki-category-llmrag-api",
     "dockerComposeFile": "../../docker-compose.yml",
-    "service": "api",                  // web サービスにアタッチ
-    "workspaceFolder": "/app",   // compose の working_dir に合わせる
+    "service": "api",                  // Attach to a web service
+    "workspaceFolder": "/app",   // Match compose's working_dir
     "forwardPorts": [8080],
     "customizations": {
         "vscode": {

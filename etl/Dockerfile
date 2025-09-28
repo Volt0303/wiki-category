@@ -3,13 +3,13 @@ FROM python:3.11-slim AS builder
 
 WORKDIR /app
 
-# psycopg2とpgvector用の依存関係をインストール
+# Install dependencies for psycopg2 and pgvector
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# requirements.txt をコピーしてインストール
+# Copy requirements.txt and install
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
@@ -20,19 +20,19 @@ FROM python:3.11-slim AS runtime
 
 WORKDIR /app
 
-# psycopg2が動くためのランタイム依存だけ残す
+# Install runtime dependencies for psycopg2
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq5 \
     && rm -rf /var/lib/apt/lists/*
 
-# builder から site-packages と実行環境をコピー
+# Copy site-packages and runtime environment from builder
 COPY --from=builder /usr/local /usr/local
 COPY --from=builder /app /app
 
 # ===== Stage 3: dev (for devcontainer) =====
 FROM builder AS dev
 
-# 開発用のツール追加
+# Add development tools
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     curl \
@@ -41,9 +41,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     postgresql-client \
     && rm -rf /var/lib/apt/lists/*
 
-# 開発専用ライブラリを追加インストール
+# Add development libraries
 COPY requirements-dev.txt .
 RUN pip install --no-cache-dir -r requirements-dev.txt
 
-# devcontainer用にデフォルトで止まらないようにする
+# Don't stop by default for devcontainer
 CMD ["sleep", "infinity"]

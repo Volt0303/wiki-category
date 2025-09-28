@@ -47,7 +47,7 @@ services:
     tty: true
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    # Next.jsプロジェクトが作成されたらコメントアウト解除
+    # Next.js project created, uncomment to remove
     # command: sh -c "npm install --legacy-peer-deps && npm run dev"
 
   db:
