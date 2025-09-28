@@ -1,0 +1,20 @@
+{
+    "name": "wiki-category-llmrag-etl",
+    "dockerComposeFile": "../../docker-compose.yml",
+    "service": "etl",                  // web サービスにアタッチ
+    "workspaceFolder": "/app",   // compose の working_dir に合わせる
+    "customizations": {
+        "vscode": {
+            "settings": {
+                "python.defaultInterpreterPath": "python" 
+            },
+            "extensions": [
+                "ms-python.python",
+                "ms-python.vscode-pylance",
+                "ms-azuretools.vscode-docker" 
+            ]
+        }
+    },
+    "remoteUser": "root",
+    "postCreateCommand": "git config --global --add safe.directory ${containerWorkspaceFolder}" 
+}
