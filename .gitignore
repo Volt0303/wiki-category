@@ -89,3 +89,6 @@ logs/
 # Temporary files
 *.tmp
 *.temp
+
+# ETL data files
+etl/data/
