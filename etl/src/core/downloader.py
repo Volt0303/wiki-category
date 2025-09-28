@@ -147,6 +147,35 @@ class WikipediaDownloader:
             logger.error(f"Download failed: {e}")
             raise DownloadError(f"Download failed: {e}")
     
+    def _normalize_rate_limit(self, rate_limit: str) -> str:
+        """Normalize rate limit format for curl (convert MB/KB to M/K)"""
+        if not rate_limit:
+            return rate_limit
+            
+        # Remove spaces and convert to uppercase for consistent processing
+        rate_limit = rate_limit.strip().upper()
+        
+        # Convert user-friendly formats to curl format
+        conversions = {
+            'GB': 'G',
+            'MB': 'M', 
+            'KB': 'K',
+            'B': 'B'
+        }
+        
+        for user_format, curl_format in conversions.items():
+            if rate_limit.endswith(user_format):
+                # Extract number and replace unit, removing any trailing spaces
+                number = rate_limit[:-len(user_format)].strip()
+                return f"{number}{curl_format}"
+        
+        # If already in curl format (G, M, K, B), return as-is
+        if rate_limit[-1:] in ['G', 'M', 'K', 'B'] and rate_limit[:-1].replace('.', '').isdigit():
+            return rate_limit
+            
+        # Default fallback - assume it's already correct
+        return rate_limit
+
     def _download_with_curl(
         self,
         url: str,
@@ -156,10 +185,13 @@ class WikipediaDownloader:
         """Execute download using curl"""
         partial_path = self.file_manager.get_partial_download_path(output_path.name)
         
+        # Normalize rate limit for curl
+        normalized_rate_limit = self._normalize_rate_limit(self.rate_limit)
+        
         # curlコマンド構築
         cmd = [
             'curl',
-            '--limit-rate', self.rate_limit,
+            '--limit-rate', normalized_rate_limit,
             '--max-time', str(self.timeout),
             '--output', str(partial_path),
             '--location',  # リダイレクト追従
