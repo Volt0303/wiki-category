@@ -1,0 +1,21 @@
+{
+    "name": "wiki-category-llmrag-api",
+    "dockerComposeFile": "../../docker-compose.yml",
+    "service": "api",                  // Attach to a web service
+    "workspaceFolder": "/app",   // Match compose's working_dir
+    "forwardPorts": [8080],
+    "customizations": {
+        "vscode": {
+            "settings": {
+                "python.defaultInterpreterPath": "python" 
+            },
+            "extensions": [
+                "ms-python.python",
+                "ms-python.vscode-pylance",
+                "ms-azuretools.vscode-docker" 
+            ]
+        }
+    },
+    "remoteUser": "root",
+    "postCreateCommand": "git config --global --add safe.directory ${containerWorkspaceFolder}" 
+}
