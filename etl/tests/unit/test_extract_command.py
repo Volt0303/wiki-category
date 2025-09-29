@@ -264,3 +264,4 @@ class TestExtractCommand:
         assert "... and 5 more files" in result.stdout
 
 
+

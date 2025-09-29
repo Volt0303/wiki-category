@@ -1,6 +1,9 @@
 langchain==0.3.27
 langchain-openai==0.3.33
 langchain-community==0.3.30
+langchain-text-splitters==0.3.11
+langchain-postgres==0.0.15
+langchain-core==0.3.76
 openai==1.109.1
 python-dotenv==1.1.1
 requests==2.32.5
@@ -11,7 +14,5 @@ numpy==2.3.3
 psycopg==3.2.10
 typer==0.19.2
 wikiextractor==3.0.6
-langchain-text-splitters==0.3.11
-langchain-postgres==0.0.15
 SQLAlchemy==2.0.43
 alembic==1.16.5
