@@ -39,6 +39,10 @@ class Config:
             'DATA_DIR': os.getenv('DATA_DIR', './data'),
             'LOG_LEVEL': os.getenv('LOG_LEVEL', 'INFO'),
             'DEBUG_MODE': os.getenv('DEBUG_MODE', 'false').lower() == 'true',
+            
+            # カテゴリフィルタリング設定
+            'FILTER_CATEGORIES': os.getenv('FILTER_CATEGORIES', 'コンピュータ,技術,プログラミング,ソフトウェア'),
+            'FILTER_OUTPUT_DIR': os.getenv('FILTER_OUTPUT_DIR', './data/filtered'),
         }
     
     def get(self, key: str, default: Any = None) -> Any:
@@ -53,6 +57,15 @@ class Config:
         """Get raw data directory"""
         return self.get_data_dir() / 'raw'
     
+    def get_filtered_data_dir(self) -> Path:
+        """Get filtered data directory"""
+        return Path(self.get('FILTER_OUTPUT_DIR'))
+    
+    def get_filter_categories(self) -> list[str]:
+        """Get filter categories as list"""
+        categories_str = self.get('FILTER_CATEGORIES', '')
+        return [cat.strip() for cat in categories_str.split(',') if cat.strip()]
+    
     def validate(self) -> bool:
         """Validate configuration"""
         # Phase 1では基本的な検証のみ
@@ -61,6 +74,7 @@ class Config:
         # データディレクトリ作成（存在しない場合）
         data_dir.mkdir(parents=True, exist_ok=True)
         self.get_raw_data_dir().mkdir(parents=True, exist_ok=True)
+        self.get_filtered_data_dir().mkdir(parents=True, exist_ok=True)
         
         return True
 

@@ -92,3 +92,7 @@ logs/
 
 # ETL data files
 etl/data/
+
+# Wikipedia data files
+*.bz2
+*.xml
