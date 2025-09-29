@@ -43,6 +43,13 @@ class Config:
             # カテゴリフィルタリング設定
             'FILTER_CATEGORIES': os.getenv('FILTER_CATEGORIES', 'コンピュータ,技術,プログラミング,ソフトウェア'),
             'FILTER_OUTPUT_DIR': os.getenv('FILTER_OUTPUT_DIR', './data/filtered'),
+            
+            # WikiExtractor設定
+            'EXTRACTOR_PROCESSES': int(os.getenv('EXTRACTOR_PROCESSES', '4')),
+            'EXTRACTOR_JSON': os.getenv('EXTRACTOR_JSON', 'true').lower() in ('true', '1', 'yes'),
+            'EXTRACTOR_BLOCK_SIZE': os.getenv('EXTRACTOR_BLOCK_SIZE', '500M'),
+            'EXTRACTOR_OUTPUT_DIR': os.getenv('EXTRACTOR_OUTPUT_DIR', './data/json'),
+            'EXTRACTOR_DECODE_UNICODE': os.getenv('EXTRACTOR_DECODE_UNICODE', 'true').lower() in ('true', '1', 'yes'),
         }
     
     def get(self, key: str, default: Any = None) -> Any:
@@ -66,6 +73,10 @@ class Config:
         categories_str = self.get('FILTER_CATEGORIES', '')
         return [cat.strip() for cat in categories_str.split(',') if cat.strip()]
     
+    def get_json_data_dir(self) -> Path:
+        """Get JSON output directory"""
+        return Path(self.get('EXTRACTOR_OUTPUT_DIR'))
+    
     def validate(self) -> bool:
         """Validate configuration"""
         # Phase 1では基本的な検証のみ
@@ -75,6 +86,7 @@ class Config:
         data_dir.mkdir(parents=True, exist_ok=True)
         self.get_raw_data_dir().mkdir(parents=True, exist_ok=True)
         self.get_filtered_data_dir().mkdir(parents=True, exist_ok=True)
+        self.get_json_data_dir().mkdir(parents=True, exist_ok=True)
         
         return True
 
