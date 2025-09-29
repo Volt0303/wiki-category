@@ -7,6 +7,7 @@ import sys
 
 from ..core.downloader import WikipediaDownloader, DownloadError
 from ..core.wiki_filter import WikipediaFilter, FilterError
+from ..core.wiki_extractor import WikipediaExtractor, ExtractError
 from ..utils.config import config
 from ..utils.logger import main_logger
 from ..utils.file_manager import FileManager
@@ -290,6 +291,127 @@ def filter_command(
         raise typer.Exit(1)
     except Exception as e:
         main_logger.error(f"Unexpected error in filter command: {e}")
+        typer.echo(f"❌ Unexpected error: {e}", err=True)
+        raise typer.Exit(1)
+
+
+@app.command("extract")
+def extract_command(
+    input_file: str = typer.Argument(..., help="Input filtered bz2 file to extract"),
+    output: Optional[str] = typer.Option(None, "--output", "-o", help="Output directory (overrides .env)"),
+    processes: Optional[int] = typer.Option(None, "--processes", "-p", help="Number of processes (overrides .env)"),
+    block_size: Optional[str] = typer.Option(None, "--block-size", "-b", help="Block size (overrides .env)"),
+    no_json: bool = typer.Option(False, "--no-json", help="Disable JSON output"),
+    no_unicode_decode: bool = typer.Option(False, "--no-unicode-decode", help="Disable Unicode escape decoding"),
+    info_only: bool = typer.Option(False, "--info", help="Show extraction info without extracting"),
+):
+    """Extract Wikipedia XML dump to JSON using WikiExtractor"""
+    
+    try:
+        # 入力ファイルのパス解決
+        input_path = Path(input_file)
+        if not input_path.is_absolute():
+            # 相対パスの場合、data/filtered/から探す
+            filtered_path = config.get_filtered_data_dir() / input_file
+            if filtered_path.exists():
+                input_path = filtered_path
+            elif not input_path.exists():
+                typer.echo(f"❌ Input file not found: {input_file}", err=True)
+                typer.echo(f"   Searched in: {input_path} and {filtered_path}", err=True)
+                raise typer.Exit(1)
+        
+        # 出力ディレクトリの決定
+        if output:
+            output_path = Path(output)
+            if not output_path.is_absolute():
+                output_path = config.get_json_data_dir() / output
+        else:
+            output_path = config.get_json_data_dir()
+        
+        # JSON設定の決定
+        use_json = None if not no_json else False
+        
+        # Unicodeデコード設定の決定
+        use_unicode_decode = None if not no_unicode_decode else False
+        
+        extractor = WikipediaExtractor()
+        
+        # 情報表示のみの場合
+        if info_only:
+            info = extractor.get_extract_info(input_path, output_path)
+            typer.echo("🔍 Extract Information:")
+            typer.echo(f"   Input file: {info['input_file']}")
+            typer.echo(f"   Output directory: {info['output_dir']}")
+            typer.echo(f"   File size: {info['file_size_formatted']}")
+            typer.echo(f"   Processes: {info['processes']}")
+            typer.echo(f"   Block size: {info['block_size']}")
+            typer.echo(f"   JSON output: {'Yes' if info['json_output'] else 'No'}")
+            if use_unicode_decode is False:
+                typer.echo(f"   Unicode decode: Disabled")
+            else:
+                typer.echo(f"   Unicode decode: {'Yes' if config.get('EXTRACTOR_DECODE_UNICODE') else 'No'}")
+            typer.echo(f"   Estimated time: {info['estimated_time']}")
+            return
+        
+        typer.echo(f"🔧 Starting extraction...")
+        typer.echo(f"   Input: {input_path}")
+        typer.echo(f"   Output: {output_path}")
+        
+        if processes:
+            typer.echo(f"   Processes: {processes}")
+        else:
+            typer.echo(f"   Processes (from config): {config.get('EXTRACTOR_PROCESSES')}")
+        
+        if block_size:
+            typer.echo(f"   Block size: {block_size}")
+        else:
+            typer.echo(f"   Block size (from config): {config.get('EXTRACTOR_BLOCK_SIZE')}")
+        
+        if use_json is False:
+            typer.echo(f"   JSON output: Disabled")
+        else:
+            typer.echo(f"   JSON output: {'Yes' if config.get('EXTRACTOR_JSON') else 'No'}")
+        
+        if use_unicode_decode is False:
+            typer.echo(f"   Unicode decode: Disabled")
+        else:
+            typer.echo(f"   Unicode decode: {'Yes' if config.get('EXTRACTOR_DECODE_UNICODE') else 'No'}")
+        
+        # 抽出実行
+        result = extractor.extract_to_json(
+            input_file=input_path,
+            output_dir=output_path,
+            processes=processes,
+            block_size=block_size,
+            use_json=use_json,
+            decode_unicode=use_unicode_decode
+        )
+        
+        typer.echo(f"✅ Extraction completed!")
+        typer.echo(f"   Output directory: {result.output_dir}")
+        typer.echo(f"   Output files: {len(result.output_files):,}")
+        typer.echo(f"   Total size: {result.total_size / (1024 * 1024):.1f} MB")
+        typer.echo(f"   Processing time: {result.processing_time:.1f}s")
+        
+        # 出力ファイルリストの表示（最初の数個のみ）
+        if result.output_files:
+            typer.echo(f"   Sample output files:")
+            for i, file_path in enumerate(result.output_files[:5]):
+                relative_path = file_path.relative_to(result.output_dir)
+                file_size_mb = file_path.stat().st_size / (1024 * 1024)
+                typer.echo(f"     📄 {relative_path} ({file_size_mb:.1f} MB)")
+            
+            if len(result.output_files) > 5:
+                typer.echo(f"     ... and {len(result.output_files) - 5} more files")
+        
+    except ExtractError as e:
+        typer.echo(f"❌ Extract failed: {e}", err=True)
+        raise typer.Exit(1)
+    except KeyboardInterrupt:
+        typer.echo("\n⚠️  Extraction interrupted by user", err=True)
+        raise typer.Exit(1)
+    except Exception as e:
+        main_logger.error(f"Unexpected error in extract command: {e}")
         typer.echo(f"❌ Unexpected error: {e}", err=True)
         raise typer.Exit(1)
 

@@ -62,6 +62,17 @@ DOWNLOAD_RETRIES=3
 DATA_DIR=./data
 LOG_LEVEL=INFO
 DEBUG_MODE=false
+
+# Category Filtering Settings
+FILTER_CATEGORIES=歴史
+FILTER_OUTPUT_DIR=./data/filtered
+
+# WikiExtractor Settings
+EXTRACTOR_PROCESSES=4
+EXTRACTOR_JSON=true
+EXTRACTOR_BLOCK_SIZE=500M
+EXTRACTOR_OUTPUT_DIR=./data/json
+EXTRACTOR_DECODE_UNICODE=true
 ```
 
 ### Usage
@@ -102,6 +113,38 @@ python wiki_processor.py file-info jawiki-20241201-pages-articles.xml.bz2
 python wiki_processor.py cleanup
 ```
 
+#### Category Filtering
+
+```bash
+# Filter by categories (uses default categories from config)
+python wiki_processor.py filter data/raw/jawiki-latest-pages-articles.xml.bz2
+
+# Filter with custom categories
+python wiki_processor.py filter data/raw/jawiki-latest-pages-articles.xml.bz2 --categories "歴史,文学,哲学"
+
+# Show filter info only
+python wiki_processor.py filter data/raw/jawiki-latest-pages-articles.xml.bz2 --info
+```
+
+#### WikiExtractor (JSON Conversion)
+
+```bash
+# Extract filtered XML to JSON (basic usage)
+python wiki_processor.py extract data/filtered/jawiki-latest-pages-articles.xml_filtered_20250929_045331.xml.bz2
+
+# Extract with custom settings
+python wiki_processor.py extract input.xml.bz2 --processes 8 --block-size 1G
+
+# Extract without JSON format
+python wiki_processor.py extract input.xml.bz2 --no-json
+
+# Extract without Unicode decoding (keep escape sequences)
+python wiki_processor.py extract input.xml.bz2 --no-unicode-decode
+
+# Show extraction info only
+python wiki_processor.py extract input.xml.bz2 --info
+```
+
 #### Configuration Management
 
 ```bash
@@ -123,7 +166,9 @@ python wiki_processor.py config --validate
 │   ├── utils/                 # Utilities
 │   └── models/                # Data models
 ├── data/
-│   └── raw/                   # Downloaded files
+│   ├── raw/                   # Downloaded files
+│   ├── filtered/              # Filtered XML files
+│   └── json/                  # Extracted JSON files
 ├── logs/                      # Log files
 └── tests/                     # Test code
 ```
