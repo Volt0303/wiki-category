@@ -6,6 +6,7 @@ from typing import Optional
 import sys
 
 from ..core.downloader import WikipediaDownloader, DownloadError
+from ..core.wiki_filter import WikipediaFilter, FilterError
 from ..utils.config import config
 from ..utils.logger import main_logger
 from ..utils.file_manager import FileManager
@@ -186,6 +187,111 @@ def config_command(
         except Exception as e:
             typer.echo(f"❌ Configuration error: {e}", err=True)
             raise typer.Exit(1)
+
+
+@app.command("filter")
+def filter_command(
+    input_file: str = typer.Argument(..., help="Input bz2 XML file to filter"),
+    output: Optional[str] = typer.Option(None, "--output", "-o", help="Output filename (auto-generated if not specified)"),
+    categories: Optional[str] = typer.Option(None, "--categories", "-c", help="Comma-separated category keywords (overrides .env setting)"),
+    info_only: bool = typer.Option(False, "--info", help="Show filter info without filtering"),
+    force: bool = typer.Option(False, "--force", "-f", help="Overwrite output file if it exists"),
+):
+    """Filter Wikipedia XML dump by categories"""
+    
+    try:
+        # 入力ファイルのパス解決
+        input_path = Path(input_file)
+        if not input_path.is_absolute():
+            # 相対パスの場合、data/raw/から探す
+            raw_path = config.get_raw_data_dir() / input_file
+            if raw_path.exists():
+                input_path = raw_path
+            elif not input_path.exists():
+                typer.echo(f"❌ Input file not found: {input_file}", err=True)
+                typer.echo(f"   Searched in: {input_path} and {raw_path}", err=True)
+                raise typer.Exit(1)
+        
+        # カテゴリ設定
+        filter_categories = None
+        if categories:
+            filter_categories = [cat.strip() for cat in categories.split(',') if cat.strip()]
+        
+        filter_processor = WikipediaFilter()
+        
+        # 情報表示のみの場合
+        if info_only:
+            info = filter_processor.get_filter_info(input_path, filter_categories)
+            typer.echo("🔍 Filter Information:")
+            typer.echo(f"   Input file: {info['input_file']}")
+            typer.echo(f"   Output file: {info['output_file']}")
+            typer.echo(f"   File size: {info['file_size_formatted']}")
+            typer.echo(f"   Filter categories: {', '.join(info['filter_categories'])}")
+            typer.echo(f"   Estimated time: {info['estimated_time']}")
+            return
+        
+        # 出力ファイルパスの決定
+        if output:
+            output_path = Path(output)
+            if not output_path.is_absolute():
+                output_path = config.get_filtered_data_dir() / output
+        else:
+            # 自動生成
+            from datetime import datetime
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            output_filename = f"{input_path.stem}_filtered_{timestamp}.xml.bz2"
+            output_path = config.get_filtered_data_dir() / output_filename
+        
+        # 出力ファイルの存在チェック
+        if output_path.exists() and not force:
+            typer.echo(f"❌ Output file already exists: {output_path}", err=True)
+            typer.echo("   Use --force to overwrite", err=True)
+            raise typer.Exit(1)
+        
+        typer.echo(f"🔍 Starting category filtering...")
+        typer.echo(f"   Input: {input_path}")
+        typer.echo(f"   Output: {output_path}")
+        
+        if filter_categories:
+            typer.echo(f"   Categories: {', '.join(filter_categories)}")
+        else:
+            default_categories = config.get_filter_categories()
+            typer.echo(f"   Categories (from config): {', '.join(default_categories)}")
+        
+        # フィルタリング実行
+        result = filter_processor.filter_by_categories(
+            input_file=input_path,
+            output_file=output_path,
+            categories=filter_categories
+        )
+        
+        typer.echo(f"✅ Filtering completed!")
+        typer.echo(f"   Output file: {result.output_file}")
+        typer.echo(f"   Total pages: {result.total_pages:,}")
+        typer.echo(f"   Matched pages: {result.matched_pages:,}")
+        typer.echo(f"   Excluded pages: {result.excluded_pages:,}")
+        match_rate = (result.matched_pages/result.total_pages*100) if result.total_pages > 0 else 0.0
+        typer.echo(f"   Match rate: {match_rate:.1f}%")
+        typer.echo(f"   Processing time: {result.processing_time:.1f}s")
+        
+        # ファイルサイズ情報
+        size_before_mb = result.file_size_before / (1024 * 1024)
+        size_after_mb = result.file_size_after / (1024 * 1024)
+        compression_ratio = (1 - result.file_size_after / result.file_size_before) * 100
+        
+        typer.echo(f"   File size: {size_before_mb:.1f} MB → {size_after_mb:.1f} MB")
+        typer.echo(f"   Size reduction: {compression_ratio:.1f}%")
+        
+    except FilterError as e:
+        typer.echo(f"❌ Filter failed: {e}", err=True)
+        raise typer.Exit(1)
+    except KeyboardInterrupt:
+        typer.echo("\n⚠️  Filtering interrupted by user", err=True)
+        raise typer.Exit(1)
+    except Exception as e:
+        main_logger.error(f"Unexpected error in filter command: {e}")
+        typer.echo(f"❌ Unexpected error: {e}", err=True)
+        raise typer.Exit(1)
 
 
 def main():

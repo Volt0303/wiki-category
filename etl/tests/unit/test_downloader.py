@@ -106,7 +106,7 @@ class TestWikipediaDownloader:
             
             assert 'curl' in cmd
             assert '--limit-rate' in cmd
-            assert '1MB' in cmd
+            assert '1M' in cmd  # 正規化されて '1MB' -> '1M' になる
             assert 'https://example.com/test.xml.bz2' in cmd
     
     def test_download_with_curl_failure(self, downloader):
