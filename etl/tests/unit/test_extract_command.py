@@ -262,3 +262,5 @@ class TestExtractCommand:
         
         assert result.exit_code == 0
         assert "... and 5 more files" in result.stdout
+
+

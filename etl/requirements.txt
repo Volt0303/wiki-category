@@ -8,6 +8,10 @@ beautifulsoup4==4.13.5
 wikipedia==1.4.0
 tiktoken==0.11.0
 numpy==2.3.3
-psycopg2==2.9.9
+psycopg==3.2.10
 typer==0.19.2
 wikiextractor==3.0.6
+langchain-text-splitters==0.3.11
+langchain-postgres==0.0.15
+SQLAlchemy==2.0.43
+alembic==1.16.5
