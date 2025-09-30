@@ -8,6 +8,7 @@ import sys
 from ..core.downloader import WikipediaDownloader, DownloadError
 from ..core.wiki_filter import WikipediaFilter, FilterError
 from ..core.wiki_extractor import WikipediaExtractor, ExtractError
+from ..core.wiki_chunker import WikiChunker
 from ..utils.config import config
 from ..utils.logger import main_logger
 from ..utils.file_manager import FileManager
@@ -413,6 +414,78 @@ def extract_command(
     except Exception as e:
         main_logger.error(f"Unexpected error in extract command: {e}")
         typer.echo(f"❌ Unexpected error: {e}", err=True)
+        raise typer.Exit(1)
+
+
+@app.command("chunk")
+def chunk_command(
+    directory: Optional[str] = typer.Option(None, "--directory", "-d", help="Specific directory to process (e.g., AA, AB)"),
+    force: bool = typer.Option(False, "--force", "-f", help="Force overwrite existing chunk files"),
+    parallel: bool = typer.Option(True, "--parallel/--no-parallel", help="Enable parallel processing"),
+    chunk_size: Optional[int] = typer.Option(None, "--chunk-size", help="Override chunk size"),
+    chunk_overlap: Optional[int] = typer.Option(None, "--chunk-overlap", help="Override chunk overlap"),
+    info_only: bool = typer.Option(False, "--info", help="Show configuration info without processing"),
+):
+    """Chunk Wikipedia JSON data using langchain text splitters"""
+    
+    try:
+        # 設定オーバーライド
+        if chunk_size:
+            config.config['CHUNK_SIZE'] = chunk_size
+        if chunk_overlap:
+            config.config['CHUNK_OVERLAP'] = chunk_overlap
+        
+        chunker = WikiChunker()
+        
+        # 情報表示のみの場合
+        if info_only:
+            chunk_config = config.get_chunk_config()
+            json_dir = config.get_json_data_dir()
+            chunked_dir = config.get_chunked_data_dir()
+            
+            typer.echo("📋 Chunking Configuration:")
+            typer.echo(f"   Chunk size: {chunk_config['chunk_size']:,} characters")
+            typer.echo(f"   Chunk overlap: {chunk_config['chunk_overlap']:,} characters")
+            typer.echo(f"   Min chunk size: {chunk_config['min_size']:,} characters")
+            typer.echo(f"   Parallel workers: {chunk_config['parallel_workers']}")
+            typer.echo(f"   Input directory: {json_dir}")
+            typer.echo(f"   Output directory: {chunked_dir}")
+            
+            # ディレクトリスキャン
+            from ..utils.file_scanner import FileScanner
+            scanner = FileScanner(json_dir)
+            directories = scanner.scan_json_directories()
+            
+            if directories:
+                typer.echo(f"\n📁 Available directories: {', '.join(directories)}")
+                for dir_name in directories:
+                    files = scanner.get_wiki_files(dir_name)
+                    typer.echo(f"   {dir_name}: {len(files)} files")
+            else:
+                typer.echo("\n⚠️  No JSON directories found")
+            
+            return
+        
+        # チャンク処理実行
+        typer.echo("🔧 Starting Wikipedia chunking process...")
+        
+        if directory:
+            typer.echo(f"📁 Processing directory: {directory}")
+            success = chunker.chunk_directory(directory, force=force)
+        else:
+            typer.echo("📁 Processing all directories")
+            success = chunker.chunk_all(force=force, parallel=parallel)
+        
+        if success:
+            typer.echo("✅ Chunking completed successfully!")
+            typer.echo(f"   Output directory: {config.get_chunked_data_dir()}")
+        else:
+            typer.echo("❌ Chunking failed", err=True)
+            raise typer.Exit(1)
+            
+    except Exception as e:
+        main_logger.error(f"Unexpected error in chunk command: {e}")
+        typer.echo(f"❌ Chunking failed: {e}", err=True)
         raise typer.Exit(1)
 
 

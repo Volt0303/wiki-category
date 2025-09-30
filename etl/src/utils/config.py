@@ -50,6 +50,13 @@ class Config:
             'EXTRACTOR_BLOCK_SIZE': os.getenv('EXTRACTOR_BLOCK_SIZE', '500M'),
             'EXTRACTOR_OUTPUT_DIR': os.getenv('EXTRACTOR_OUTPUT_DIR', './data/json'),
             'EXTRACTOR_DECODE_UNICODE': os.getenv('EXTRACTOR_DECODE_UNICODE', 'true').lower() in ('true', '1', 'yes'),
+            
+            # チャンク化設定
+            'CHUNK_SIZE': int(os.getenv('CHUNK_SIZE', '1000')),
+            'CHUNK_OVERLAP': int(os.getenv('CHUNK_OVERLAP', '200')),
+            'CHUNK_MIN_SIZE': int(os.getenv('CHUNK_MIN_SIZE', '100')),
+            'CHUNK_OUTPUT_DIR': os.getenv('CHUNK_OUTPUT_DIR', './data/chunked'),
+            'CHUNK_PARALLEL_WORKERS': int(os.getenv('CHUNK_PARALLEL_WORKERS', '4')),
         }
     
     def get(self, key: str, default: Any = None) -> Any:
@@ -77,6 +84,19 @@ class Config:
         """Get JSON output directory"""
         return Path(self.get('EXTRACTOR_OUTPUT_DIR'))
     
+    def get_chunked_data_dir(self) -> Path:
+        """Get chunked data directory"""
+        return Path(self.get('CHUNK_OUTPUT_DIR'))
+    
+    def get_chunk_config(self) -> dict[str, Any]:
+        """Get chunk configuration"""
+        return {
+            'chunk_size': self.get('CHUNK_SIZE'),
+            'chunk_overlap': self.get('CHUNK_OVERLAP'),
+            'min_size': self.get('CHUNK_MIN_SIZE'),
+            'parallel_workers': self.get('CHUNK_PARALLEL_WORKERS')
+        }
+    
     def validate(self) -> bool:
         """Validate configuration"""
         # Phase 1では基本的な検証のみ
@@ -87,6 +107,7 @@ class Config:
         self.get_raw_data_dir().mkdir(parents=True, exist_ok=True)
         self.get_filtered_data_dir().mkdir(parents=True, exist_ok=True)
         self.get_json_data_dir().mkdir(parents=True, exist_ok=True)
+        self.get_chunked_data_dir().mkdir(parents=True, exist_ok=True)
         
         return True
 

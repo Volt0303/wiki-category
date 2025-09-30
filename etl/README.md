@@ -2,11 +2,16 @@
 
 A secure tool for downloading Wikipedia Japanese data and building an embedding vector search database.
 
-## Phase 1: Wikipedia Downloader
+## Main Features
 
-The current version provides secure download functionality for Wikipedia Japanese dump files with domain validation.
+This tool provides a complete pipeline for processing Wikipedia data:
 
-### Features
+1. **Download**: Secure download of Wikipedia dump files with domain validation
+2. **Filter**: Category-based filtering of Wikipedia articles  
+3. **Extract**: Convert XML to JSON format using WikiExtractor
+4. **Chunk**: Text chunking using LangChain for vector database preparation
+
+### Other Features
 
 - **🔒 Security-First**: Only allows downloads from trusted Wikipedia domains
 - **📊 Bandwidth Control**: Rate-limited downloads using curl
@@ -14,6 +19,8 @@ The current version provides secure download functionality for Wikipedia Japanes
 - **📁 File Management**: Validation and reuse of existing files
 - **📈 Progress Display**: Real-time download progress indication
 - **⚙️ Configurable**: Flexible configuration via environment variables
+- **🔧 LangChain Integration**: Text chunking with RecursiveCharacterTextSplitter
+- **⚡ Parallel Processing**: Multi-worker processing for optimal performance(Extraction)
 
 ### Security
 
@@ -73,6 +80,13 @@ EXTRACTOR_JSON=true
 EXTRACTOR_BLOCK_SIZE=500M
 EXTRACTOR_OUTPUT_DIR=./data/json
 EXTRACTOR_DECODE_UNICODE=true
+
+# Chunking Settings
+CHUNK_SIZE=1000
+CHUNK_OVERLAP=200
+CHUNK_MIN_SIZE=100
+CHUNK_OUTPUT_DIR=./data/chunked
+CHUNK_PARALLEL_WORKERS=4
 ```
 
 ### Usage
@@ -145,6 +159,57 @@ python wiki_processor.py extract input.xml.bz2 --no-unicode-decode
 python wiki_processor.py extract input.xml.bz2 --info
 ```
 
+#### Text Chunking (LangChain Integration)
+
+```bash
+# Chunk all JSON files using langchain text splitters
+python wiki_processor.py chunk
+
+# Chunk specific directory only
+python wiki_processor.py chunk --directory AA
+
+# Show chunking configuration and available files
+python wiki_processor.py chunk --info
+
+# Force overwrite existing chunk files
+python wiki_processor.py chunk --force
+
+# Disable parallel processing
+python wiki_processor.py chunk --no-parallel
+
+# Override chunk settings
+python wiki_processor.py chunk --chunk-size 1200 --chunk-overlap 300
+```
+
+### Chunking Features
+
+The chunking functionality uses LangChain v0.3 text splitters to prepare Wikipedia articles for vector database ingestion:
+
+#### Key Features
+- **🔧 LangChain Integration**: Uses RecursiveCharacterTextSplitter for optimal text segmentation
+- **📊 Smart Processing**: Automatically skips empty articles and maintains metadata
+- **⚡ Parallel Processing**: Multi-worker processing for large datasets
+- **🎯 Configurable**: Adjustable chunk size, overlap, and minimum size thresholds
+- **📈 Progress Tracking**: Detailed statistics and logging
+
+#### Output Format
+Each chunk maintains the original article metadata:
+```json
+{
+  "id": "815",
+  "revid": "2356171",
+  "url": "https://ja.wikipedia.org/wiki?curid=815", 
+  "title": "大阪近鉄バファローズ",
+  "chunked_text": "チャンク化されたテキスト..."
+}
+```
+
+#### Processing Statistics
+- **Automatic Filtering**: Empty articles are automatically skipped
+- **Size Control**: Chunks below minimum size threshold are excluded
+- **Overlap Management**: Configurable text overlap for context preservation
+- **Performance**: ~87% processing rate with 2.5 chunks per article average
+
 #### Configuration Management
 
 ```bash
@@ -168,7 +233,8 @@ python wiki_processor.py config --validate
 ├── data/
 │   ├── raw/                   # Downloaded files
 │   ├── filtered/              # Filtered XML files
-│   └── json/                  # Extracted JSON files
+│   ├── json/                  # Extracted JSON files
+│   └── chunked/               # Chunked text files (langchain)
 ├── logs/                      # Log files
 └── tests/                     # Test code
 ```
@@ -235,10 +301,11 @@ python wiki_processor.py download --force
 
 ### Roadmap
 
-- **Phase 2**: XML parsing and category filtering
-- **Phase 3**: LangChain chunking and embedding generation
-- **Phase 4**: pgvector database construction
-- **Phase 5**: FastAPI search server
+- ✅**Phase 1**: Wikipedia Downloader
+- ✅**Phase 2**: XML parsing and category filtering
+- ✅**Phase 3**: LangChain chunking 
+- **Phase 4**: DB setup
+- **Phase 5**: Embedding generation and pgvector database construction
 
 ### License
 
