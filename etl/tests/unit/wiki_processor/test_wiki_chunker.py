@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch, MagicMock
 from src.core.wiki_chunker import WikiChunker
 
 
+@patch('src.core.wiki_chunker.config')
 class TestWikiChunker:
     """WikiChunkerクラスのテスト"""
     
@@ -81,24 +82,29 @@ class TestWikiChunker:
                 'wiki_file': wiki_file
             }
     
-    @patch('src.core.wiki_chunker.config')
     def test_init(self, mock_config_global, mock_config):
         """初期化テスト"""
-        mock_config_global.return_value = mock_config
+        # WikiChunkerで直接configにアクセスするのでパッチ
+        mock_config_global.get_chunk_config = mock_config.get_chunk_config
+        mock_config_global.validate = mock_config.validate
+        mock_config_global.get_json_data_dir = mock_config.get_json_data_dir
         
         chunker = WikiChunker()
         
-        assert chunker.config == mock_config
+        assert chunker.config == mock_config_global
         assert chunker.chunk_config == mock_config.get_chunk_config()
         mock_config.validate.assert_called_once()
     
-    @patch('src.core.wiki_chunker.config')
     @patch('src.core.wiki_chunker.FileScanner')
     @patch('src.core.wiki_chunker.ChunkUtils')
     def test_chunk_file_success(self, mock_chunk_utils_class, mock_scanner_class, 
                                mock_config_global, mock_config, temp_data_structure):
         """単一ファイルチャンク化成功テスト"""
-        mock_config_global.return_value = mock_config
+        # WikiChunkerで直接configにアクセスするのでパッチ
+        mock_config_global.get_chunk_config = mock_config.get_chunk_config
+        mock_config_global.validate = mock_config.validate
+        mock_config_global.get_json_data_dir = mock_config.get_json_data_dir
+        mock_config_global.get_chunked_data_dir = mock_config.get_chunked_data_dir
         
         # ChunkUtilsのモック設定
         mock_chunk_utils = Mock()
@@ -115,11 +121,14 @@ class TestWikiChunker:
         assert result == (3, 2, 1, 5)
         mock_chunk_utils.process_file.assert_called_once_with(input_path, output_path)
     
-    @patch('src.core.wiki_chunker.config')
     @patch('src.core.wiki_chunker.FileScanner')
     def test_chunk_all_no_files(self, mock_scanner_class, mock_config_global, mock_config):
         """ファイルが見つからない場合のテスト"""
-        mock_config_global.return_value = mock_config
+        # WikiChunkerで直接configにアクセスするのでパッチ
+        mock_config_global.get_chunk_config = mock_config.get_chunk_config
+        mock_config_global.validate = mock_config.validate
+        mock_config_global.get_json_data_dir = mock_config.get_json_data_dir
+        mock_config_global.get_chunked_data_dir = mock_config.get_chunked_data_dir
         
         # FileScannerのモック設定
         mock_scanner = Mock()
@@ -132,11 +141,14 @@ class TestWikiChunker:
         assert result is True
         mock_scanner.get_all_file_pairs.assert_called_once_with(None)
     
-    @patch('src.core.wiki_chunker.config')
     @patch('src.core.wiki_chunker.FileScanner')
     def test_chunk_all_existing_files(self, mock_scanner_class, mock_config_global, mock_config):
         """既存ファイルありの場合のテスト"""
-        mock_config_global.return_value = mock_config
+        # WikiChunkerで直接configにアクセスするのでパッチ
+        mock_config_global.get_chunk_config = mock_config.get_chunk_config
+        mock_config_global.validate = mock_config.validate
+        mock_config_global.get_json_data_dir = mock_config.get_json_data_dir
+        mock_config_global.get_chunked_data_dir = mock_config.get_chunked_data_dir
         
         # FileScannerのモック設定
         mock_scanner = Mock()
@@ -150,11 +162,14 @@ class TestWikiChunker:
         assert result is True
         mock_scanner.check_existing_outputs.assert_called_once()
     
-    @patch('src.core.wiki_chunker.config')
     @patch('src.core.wiki_chunker.FileScanner')
     def test_chunk_all_invalid_inputs(self, mock_scanner_class, mock_config_global, mock_config):
         """無効な入力ファイルの場合のテスト"""
-        mock_config_global.return_value = mock_config
+        # WikiChunkerで直接configにアクセスするのでパッチ
+        mock_config_global.get_chunk_config = mock_config.get_chunk_config
+        mock_config_global.validate = mock_config.validate
+        mock_config_global.get_json_data_dir = mock_config.get_json_data_dir
+        mock_config_global.get_chunked_data_dir = mock_config.get_chunked_data_dir
         
         # FileScannerのモック設定
         mock_scanner = Mock()
@@ -168,13 +183,16 @@ class TestWikiChunker:
         
         assert result is False
     
-    @patch('src.core.wiki_chunker.config')
     @patch('src.core.wiki_chunker.FileScanner')
     @patch('src.core.wiki_chunker.ChunkUtils')
     def test_chunk_all_sequential_processing(self, mock_chunk_utils_class, mock_scanner_class, 
                                            mock_config_global, mock_config):
         """逐次処理テスト"""
-        mock_config_global.return_value = mock_config
+        # WikiChunkerで直接configにアクセスするのでパッチ
+        mock_config_global.get_chunk_config = mock_config.get_chunk_config
+        mock_config_global.validate = mock_config.validate
+        mock_config_global.get_json_data_dir = mock_config.get_json_data_dir
+        mock_config_global.get_chunked_data_dir = mock_config.get_chunked_data_dir
         
         # モック設定
         file_pairs = [(Path('input1'), Path('output1')), (Path('input2'), Path('output2'))]
@@ -199,14 +217,17 @@ class TestWikiChunker:
         assert result is True
         assert mock_chunk_utils.process_file.call_count == 2
     
-    @patch('src.core.wiki_chunker.config')
     @patch('src.core.wiki_chunker.FileScanner')
     @patch('src.core.wiki_chunker.process_single_file')
     @patch('src.core.wiki_chunker.ProcessPoolExecutor')
     def test_chunk_all_parallel_processing(self, mock_executor_class, mock_process_func,
                                          mock_scanner_class, mock_config_global, mock_config):
         """並列処理テスト"""
-        mock_config_global.return_value = mock_config
+        # WikiChunkerで直接configにアクセスするのでパッチ
+        mock_config_global.get_chunk_config = mock_config.get_chunk_config
+        mock_config_global.validate = mock_config.validate
+        mock_config_global.get_json_data_dir = mock_config.get_json_data_dir
+        mock_config_global.get_chunked_data_dir = mock_config.get_chunked_data_dir
         
         # モック設定
         file_pairs = [(Path('input1'), Path('output1')), (Path('input2'), Path('output2'))]
@@ -224,8 +245,8 @@ class TestWikiChunker:
         mock_future2.result.return_value = (5, 4, 1, 8)
         
         mock_executor = Mock()
-        mock_executor.__enter__.return_value = mock_executor
-        mock_executor.__exit__.return_value = None
+        mock_executor.__enter__ = Mock(return_value=mock_executor)
+        mock_executor.__exit__ = Mock(return_value=None)
         mock_executor.submit.side_effect = [mock_future1, mock_future2]
         mock_executor_class.return_value = mock_executor
         
@@ -243,10 +264,13 @@ class TestWikiChunker:
         assert result is True
         assert mock_executor.submit.call_count == 2
     
-    @patch('src.core.wiki_chunker.config')
     def test_chunk_directory(self, mock_config_global, mock_config):
         """特定ディレクトリ処理テスト"""
-        mock_config_global.return_value = mock_config
+        # WikiChunkerで直接configにアクセスするのでパッチ
+        mock_config_global.get_chunk_config = mock_config.get_chunk_config
+        mock_config_global.validate = mock_config.validate
+        mock_config_global.get_json_data_dir = mock_config.get_json_data_dir
+        mock_config_global.get_chunked_data_dir = mock_config.get_chunked_data_dir
         
         chunker = WikiChunker()
         
@@ -257,11 +281,14 @@ class TestWikiChunker:
             assert result is True
             mock_chunk_all.assert_called_once_with(target_directory='AA', force=True)
     
-    @patch('src.core.wiki_chunker.config')
     @patch('src.core.wiki_chunker.FileScanner')
     def test_chunk_all_exception_handling(self, mock_scanner_class, mock_config_global, mock_config):
         """例外処理テスト"""
-        mock_config_global.return_value = mock_config
+        # WikiChunkerで直接configにアクセスするのでパッチ
+        mock_config_global.get_chunk_config = mock_config.get_chunk_config
+        mock_config_global.validate = mock_config.validate
+        mock_config_global.get_json_data_dir = mock_config.get_json_data_dir
+        mock_config_global.get_chunked_data_dir = mock_config.get_chunked_data_dir
         
         # FileScannerで例外発生
         mock_scanner = Mock()
@@ -274,7 +301,7 @@ class TestWikiChunker:
         assert result is False
     
     @patch('src.core.wiki_chunker.ChunkUtils')
-    def test_process_single_file_function(self, mock_chunk_utils_class):
+    def test_process_single_file_function(self, mock_chunk_utils_class, mock_config_global):
         """独立関数process_single_fileのテスト"""
         from src.core.wiki_chunker import process_single_file
         
