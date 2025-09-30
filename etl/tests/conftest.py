@@ -26,12 +26,29 @@ def mock_config():
         'LOG_LEVEL': 'INFO',
         'DEBUG_MODE': False,
         'WIKI_CUSTOM_URL': None,
+        # チャンク設定を追加
+        'CHUNK_SIZE': 500,
+        'CHUNK_OVERLAP': 100,
+        'CHUNK_MIN_SIZE': 50,
+        'CHUNK_PARALLEL_WORKERS': 4,
+    }
+    
+    # チャンク設定辞書
+    chunk_config = {
+        'chunk_size': 500,
+        'chunk_overlap': 100,
+        'min_size': 50,
+        'parallel_workers': 4
     }
     
     with patch('src.utils.config.config') as mock_config:
         mock_config.get.side_effect = lambda key, default=None: config_values.get(key, default)
         mock_config.get_data_dir.return_value = Path('./data')
         mock_config.get_raw_data_dir.return_value = Path('./data/raw')
+        mock_config.get_json_data_dir.return_value = Path('./data/json')
+        mock_config.get_chunked_data_dir.return_value = Path('./data/chunked')
+        mock_config.get_chunk_config.return_value = chunk_config
+        mock_config.validate.return_value = None
         yield mock_config
 
 

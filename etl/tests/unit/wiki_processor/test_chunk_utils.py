@@ -235,9 +235,10 @@ class TestChunkUtils:
         chunk_utils = ChunkUtils(chunk_config)
         splitter = chunk_utils.text_splitter
         
-        assert splitter.chunk_size == 500
-        assert splitter.chunk_overlap == 100
-        assert splitter.length_function == len
-        assert splitter.is_separator_regex is False
-        assert "\n\n" in splitter.separators
-        assert "。" in splitter.separators
+        # LangChain v0.3系では_chunk_sizeプロパティを使用
+        assert splitter._chunk_size == 500
+        assert splitter._chunk_overlap == 100
+        assert splitter._length_function == len
+        assert splitter._is_separator_regex is False
+        assert "\n\n" in splitter._separators
+        assert "。" in splitter._separators
