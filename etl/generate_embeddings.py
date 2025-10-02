@@ -76,13 +76,9 @@ def load_config() -> Dict[str, Any]:
         # collection_id設定（オプション）
         'collection_id': os.getenv('COLLECTION_ID'),
         
-        # 処理設定
-        'batch_size': int(os.getenv('BATCH_SIZE', '50')),
-        'max_file_workers': int(os.getenv('MAX_FILE_WORKERS', '2')),
-        'max_chunk_workers': int(os.getenv('MAX_CHUNK_WORKERS', '8')),
+        # 処理設定はコマンドオプションから取得（環境変数は使用しない）
         
-        # API待機時間設定
-        'api_wait_time': float(os.getenv('API_WAIT_TIME', '0.1'))
+        # API待機時間設定は削除（コマンドオプションから取得）
     }
     
     # OpenAI APIキーのみ必須チェック
@@ -92,21 +88,17 @@ def load_config() -> Dict[str, Any]:
     return config
 
 
-def get_collection_id(cli_collection_id: Optional[str] = None) -> str:
-    """collection_idを取得（DB接続なし）"""
+def get_collection_id() -> str:
+    """collection_idを環境変数から取得（DB接続なし）"""
     
-    # 1. CLIオプション（最優先）
-    if cli_collection_id:
-        return cli_collection_id
-    
-    # 2. 環境変数
+    # 環境変数から取得
     env_collection_id = os.getenv('COLLECTION_ID')
     if env_collection_id:
         return env_collection_id
     
-    # 3. エラー
+    # エラー
     raise EmbeddingGenerationError(
-        "collection_id must be specified via --collection-id option or COLLECTION_ID environment variable"
+        "collection_id must be specified via COLLECTION_ID environment variable"
     )
 
 
@@ -336,6 +328,7 @@ def process_single_file_worker(
     collection_id: str,
     max_chunk_workers: int,
     batch_size: int,
+    api_wait_time: float,
     skip_existing: bool = False
 ) -> dict:
     """1つのファイルを処理する独立プロセス"""
@@ -358,7 +351,7 @@ def process_single_file_worker(
         # 3. バッチ作成とメイン処理
         processed_count = process_file_batches(
             input_path, output_path, embeddings, collection_id, 
-            max_chunk_workers, batch_size, config['api_wait_time']
+            max_chunk_workers, batch_size, api_wait_time
         )
         
         # 4. 完了処理
@@ -378,13 +371,13 @@ def process_single_file_worker(
 
 
 def generate_command(
-    collection_id: Optional[str] = typer.Option(None, "--collection-id", help="Collection UUID (optional if set in .env.db)"),
     data_dir: str = typer.Option("/app/data/chunked", "--data-dir", help="Input directory"),
     output_dir: str = typer.Option("/app/data/embedded", "--output-dir", help="Output directory"),
     file: Optional[str] = typer.Option(None, "--file", help="Process specific file only"),
     batch_size: int = typer.Option(50, "--batch-size", help="API batch size"),
     max_file_workers: int = typer.Option(2, "--max-file-workers", help="File parallel workers"),
     max_chunk_workers: int = typer.Option(8, "--max-chunk-workers", help="Chunk parallel workers"),
+    api_wait_time: float = typer.Option(0.1, "--api-wait-time", help="API call wait time in seconds"),
     skip_existing: bool = typer.Option(False, "--skip-existing", help="Skip existing output files"),
     dry_run: bool = typer.Option(False, "--dry-run", help="Show what would be processed"),
     log_level: str = typer.Option("INFO", "--log-level", help="Set logging level"),
@@ -400,7 +393,7 @@ def generate_command(
         config = load_config()
         
         # collection_id取得
-        final_collection_id = get_collection_id(collection_id)
+        final_collection_id = get_collection_id()
         
         # 出力ディレクトリ作成
         Path(output_dir).mkdir(parents=True, exist_ok=True)
@@ -412,7 +405,7 @@ def generate_command(
         logger.info(f"📁 Target files: {len(target_files)} files")
         logger.info(f"📝 Collection ID: {final_collection_id}")
         logger.info(f"🤖 Embedding model: {config['embedding_model']}")
-        logger.info(f"⚙️  Config: {max_file_workers} file workers, {max_chunk_workers} chunk workers, batch size {batch_size}, API wait time {config['api_wait_time']}")
+        logger.info(f"⚙️  Config: {max_file_workers} file workers, {max_chunk_workers} chunk workers, batch size {batch_size}, API wait time {api_wait_time}")
         
         if dry_run:
             logger.info("🔍 Dry run mode - showing what would be processed:")
@@ -438,6 +431,7 @@ def generate_command(
                     final_collection_id,
                     max_chunk_workers,
                     batch_size,
+                    api_wait_time,
                     skip_existing
                 )
                 futures.append((file_path, future))
