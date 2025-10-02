@@ -152,40 +152,21 @@ MAX_CHUNK_WORKERS=10
 class TestGetCollectionId:
     """Test collection ID retrieval"""
     
-    def test_get_collection_id_from_cli_argument(self):
-        """Test getting collection ID from CLI argument (highest priority)"""
-        cli_collection_id = "cli-collection-id"
-        
-        with patch.dict(os.environ, {
-            'COLLECTION_ID': 'env-collection-id'
-        }):
-            result = get_collection_id(cli_collection_id)
-            assert result == "cli-collection-id"
-    
     def test_get_collection_id_from_environment(self):
         """Test getting collection ID from environment variable"""
         with patch.dict(os.environ, {
             'COLLECTION_ID': 'env-collection-id'
         }):
-            result = get_collection_id(None)
+            result = get_collection_id()
             assert result == "env-collection-id"
     
-    def test_get_collection_id_missing_both(self):
+    def test_get_collection_id_missing_environment(self):
         """Test error when collection ID is not provided"""
         with patch.dict(os.environ, {}, clear=True):
             with pytest.raises(EmbeddingGenerationError) as exc_info:
-                get_collection_id(None)
+                get_collection_id()
             
-            assert "collection_id must be specified" in str(exc_info.value)
-    
-    def test_get_collection_id_empty_cli_argument(self):
-        """Test handling of empty CLI argument"""
-        with patch.dict(os.environ, {
-            'COLLECTION_ID': 'env-collection-id'
-        }):
-            result = get_collection_id("")
-            # Empty string is falsy in Python, so it falls back to environment variable
-            assert result == "env-collection-id"
+            assert "collection_id must be specified via COLLECTION_ID environment variable" in str(exc_info.value)
     
     def test_get_collection_id_empty_environment(self):
         """Test handling of empty environment variable"""
@@ -193,7 +174,7 @@ class TestGetCollectionId:
             'COLLECTION_ID': ''
         }):
             with pytest.raises(EmbeddingGenerationError):
-                get_collection_id(None)
+                get_collection_id()
 
 
 class TestGetTargetFiles:
@@ -305,7 +286,7 @@ class TestConfigIntegration:
                 assert config['openai_key'] == 'test-api-key'
                 
                 # 2. Get collection ID
-                collection_id = get_collection_id(None)
+                collection_id = get_collection_id()
                 assert collection_id == 'test-collection-id'
                 
                 # 3. Get target files
@@ -329,13 +310,11 @@ class TestConfigIntegration:
                 'OPENAI_API_KEY': 'test-api-key',
                 'COLLECTION_ID': 'env-collection-id'
             }):
-                # Environment has one value, CLI provides another
-                cli_collection_id = "cli-collection-id"
+                # Environment variable should be used
+                result = get_collection_id()
                 
-                result = get_collection_id(cli_collection_id)
-                
-                # CLI should win
-                assert result == "cli-collection-id"
+                # Environment variable should be returned
+                assert result == "env-collection-id"
 
 
 if __name__ == '__main__':

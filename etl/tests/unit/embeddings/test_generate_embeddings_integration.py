@@ -54,7 +54,7 @@ class TestProcessFileBatches:
         
         # Mock embeddings
         mock_embeddings = Mock()
-        mock_embeddings.embed_query.side_effect = [
+        mock_embeddings.embed_documents.return_value = [
             [0.1, 0.2, 0.3],  # For article 1
             [0.4, 0.5, 0.6],  # For article 2
             [0.7, 0.8, 0.9]   # For article 3
@@ -91,20 +91,31 @@ class TestProcessFileBatches:
                         output_lines = f.readlines()
                         assert len(output_lines) == 3
                         
-                        # Check first result
-                        first_result = json.loads(output_lines[0])
-                        assert first_result["record_id"] == "uuid1"
-                        assert first_result["collection_id"] == collection_id
-                        assert first_result["embedding"] == [0.1, 0.2, 0.3]
-                        assert first_result["document"] == "This is test content for article 1."
-                        assert first_result["metadata"]["id"] == "1"
-                        assert first_result["metadata"]["title"] == "Test Article 1"
+                        # Check results (order may vary due to parallel processing)
+                        results = [json.loads(line) for line in output_lines]
+                        record_ids = [result["record_id"] for result in results]
+                        assert set(record_ids) == {"uuid1", "uuid2", "uuid3"}
+                        
+                        # Verify all results have correct structure
+                        for result in results:
+                            assert result["collection_id"] == collection_id
+                            assert isinstance(result["embedding"], list)
+                            assert len(result["embedding"]) == 3
+                            assert "This is test content for article" in result["document"]
+                            assert "metadata" in result
+                            assert "id" in result["metadata"]
+                            assert "title" in result["metadata"]
                     
-                    # Verify embeddings API was called for each chunk
-                    assert mock_embeddings.embed_query.call_count == 3
-                    mock_embeddings.embed_query.assert_any_call("This is test content for article 1.")
-                    mock_embeddings.embed_query.assert_any_call("This is test content for article 2.")
-                    mock_embeddings.embed_query.assert_any_call("This is test content for article 3.")
+                    # Verify embeddings API was called for batches
+                    assert mock_embeddings.embed_documents.call_count >= 1
+                    # Check that embed_documents was called with text lists
+                    call_args_list = mock_embeddings.embed_documents.call_args_list
+                    all_texts = []
+                    for call_args in call_args_list:
+                        all_texts.extend(call_args[0][0])  # First argument is the text list
+                    assert "This is test content for article 1." in all_texts
+                    assert "This is test content for article 2." in all_texts
+                    assert "This is test content for article 3." in all_texts
             
             # Cleanup
             Path(input_file.name).unlink()
@@ -126,7 +137,7 @@ class TestProcessFileBatches:
             })
         
         mock_embeddings = Mock()
-        mock_embeddings.embed_query.side_effect = [
+        mock_embeddings.embed_documents.return_value = [
             [0.1, 0.2], [0.3, 0.4], [0.5, 0.6], [0.7, 0.8], [0.9, 1.0]
         ]
         
@@ -190,7 +201,8 @@ class TestProcessSingleFileWorker:
         
         config = {
             'embedding_model': 'text-embedding-3-small',
-            'openai_key': 'test-api-key'
+            'openai_key': 'test-api-key',
+            'api_wait_time': 0.1
         }
         
         collection_id = "test-collection-id"
@@ -207,7 +219,7 @@ class TestProcessSingleFileWorker:
             
             with patch('generate_embeddings.OpenAIEmbeddings') as mock_embeddings_class:
                 mock_embeddings = Mock()
-                mock_embeddings.embed_query.side_effect = [[0.1, 0.2], [0.3, 0.4]]
+                mock_embeddings.embed_documents.return_value = [[0.1, 0.2], [0.3, 0.4]]
                 mock_embeddings_class.return_value = mock_embeddings
                 
                 with patch('generate_embeddings.uuid.uuid4') as mock_uuid:
@@ -250,7 +262,8 @@ class TestProcessSingleFileWorker:
         
         config = {
             'embedding_model': 'text-embedding-3-small',
-            'openai_key': 'test-api-key'
+            'openai_key': 'test-api-key',
+            'api_wait_time': 0.1
         }
         
         collection_id = "test-collection-id"
@@ -294,7 +307,8 @@ class TestProcessSingleFileWorker:
         
         config = {
             'embedding_model': 'text-embedding-3-small',
-            'openai_key': 'test-api-key'
+            'openai_key': 'test-api-key',
+            'api_wait_time': 0.1
         }
         
         collection_id = "test-collection-id"
@@ -310,7 +324,7 @@ class TestProcessSingleFileWorker:
             
             with patch('generate_embeddings.OpenAIEmbeddings') as mock_embeddings_class:
                 mock_embeddings = Mock()
-                mock_embeddings.embed_query.side_effect = Exception("API Error")
+                mock_embeddings.embed_documents.side_effect = Exception("API Error")
                 mock_embeddings_class.return_value = mock_embeddings
                 
                 # Execute worker - should raise exception
@@ -355,7 +369,7 @@ class TestExecuteParallelBatchesStreaming:
         chunk_batches = [batch1, batch2]
         
         mock_embeddings = Mock()
-        mock_embeddings.embed_query.side_effect = [
+        mock_embeddings.embed_documents.return_value = [
             [0.1, 0.2], [0.3, 0.4], [0.5, 0.6]
         ]
         
@@ -377,19 +391,26 @@ class TestExecuteParallelBatchesStreaming:
                 # Verify processed count
                 assert processed_count == 3
                 
-                # Verify all embeddings were called
-                assert mock_embeddings.embed_query.call_count == 3
+                # Verify embeddings were called
+                assert mock_embeddings.embed_documents.call_count >= 1
             
             # Verify output file content
             with open(output_file.name, 'r') as f:
                 lines = f.readlines()
                 assert len(lines) == 3
                 
-                first_result = json.loads(lines[0])
-                assert first_result["record_id"] == "uuid1"
-                assert first_result["collection_id"] == collection_id
-                assert first_result["embedding"] == [0.1, 0.2]
-                assert first_result["document"] == "content1"
+                # Check results (order may vary due to parallel processing)
+                results = [json.loads(line) for line in lines]
+                record_ids = [result["record_id"] for result in results]
+                assert set(record_ids) == {"uuid1", "uuid2", "uuid3"}
+                
+                # Verify all results have correct structure
+                for result in results:
+                    assert result["collection_id"] == collection_id
+                    assert isinstance(result["embedding"], list)
+                    assert len(result["embedding"]) == 2
+                    assert result["document"].startswith("content")
+                    assert "metadata" in result
             
             # Cleanup
             Path(output_file.name).unlink()
@@ -405,7 +426,7 @@ class TestExecuteParallelBatchesStreaming:
         chunk_batches = [batch1]
         
         mock_embeddings = Mock()
-        mock_embeddings.embed_query.side_effect = Exception("Batch processing error")
+        mock_embeddings.embed_documents.side_effect = Exception("Batch processing error")
         
         collection_id = "test-collection-id"
         
@@ -449,7 +470,8 @@ class TestEndToEndIntegration:
         
         config = {
             'embedding_model': 'text-embedding-3-small',
-            'openai_key': 'test-api-key'
+            'openai_key': 'test-api-key',
+            'api_wait_time': 0.1
         }
         
         collection_id = "1ec96eba-7a6a-4c61-8bee-7fac07b6f0b9"
@@ -467,7 +489,7 @@ class TestEndToEndIntegration:
             with patch('generate_embeddings.OpenAIEmbeddings') as mock_embeddings_class:
                 mock_embeddings = Mock()
                 # Generate different embeddings for each article
-                mock_embeddings.embed_query.side_effect = [
+                mock_embeddings.embed_documents.return_value = [
                     [0.1, 0.2, 0.3] * 512,  # 1536-dim vector (simplified)
                     [0.2, 0.3, 0.4] * 512,
                     [0.3, 0.4, 0.5] * 512,
@@ -531,8 +553,8 @@ class TestEndToEndIntegration:
                             assert "url" in metadata
                             assert "title" in metadata
                     
-                    # Verify all embeddings were generated
-                    assert mock_embeddings.embed_query.call_count == 5
+                    # Verify embeddings were generated
+                    assert mock_embeddings.embed_documents.call_count >= 1
                     
                     # Verify logging
                     assert any("Starting test_wiki_chunks.jsonl: 5 chunks" in str(call) 

@@ -92,21 +92,17 @@ def load_config() -> Dict[str, Any]:
     return config
 
 
-def get_collection_id(cli_collection_id: Optional[str] = None) -> str:
-    """collection_idを取得（DB接続なし）"""
+def get_collection_id() -> str:
+    """collection_idを環境変数から取得（DB接続なし）"""
     
-    # 1. CLIオプション（最優先）
-    if cli_collection_id:
-        return cli_collection_id
-    
-    # 2. 環境変数
+    # 環境変数から取得
     env_collection_id = os.getenv('COLLECTION_ID')
     if env_collection_id:
         return env_collection_id
     
-    # 3. エラー
+    # エラー
     raise EmbeddingGenerationError(
-        "collection_id must be specified via --collection-id option or COLLECTION_ID environment variable"
+        "collection_id must be specified via COLLECTION_ID environment variable"
     )
 
 
@@ -378,7 +374,6 @@ def process_single_file_worker(
 
 
 def generate_command(
-    collection_id: Optional[str] = typer.Option(None, "--collection-id", help="Collection UUID (optional if set in .env.db)"),
     data_dir: str = typer.Option("/app/data/chunked", "--data-dir", help="Input directory"),
     output_dir: str = typer.Option("/app/data/embedded", "--output-dir", help="Output directory"),
     file: Optional[str] = typer.Option(None, "--file", help="Process specific file only"),
@@ -400,7 +395,7 @@ def generate_command(
         config = load_config()
         
         # collection_id取得
-        final_collection_id = get_collection_id(collection_id)
+        final_collection_id = get_collection_id()
         
         # 出力ディレクトリ作成
         Path(output_dir).mkdir(parents=True, exist_ok=True)
