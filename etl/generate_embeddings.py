@@ -76,10 +76,7 @@ def load_config() -> Dict[str, Any]:
         # collection_id設定（オプション）
         'collection_id': os.getenv('COLLECTION_ID'),
         
-        # 処理設定
-        'batch_size': int(os.getenv('BATCH_SIZE', '50')),
-        'max_file_workers': int(os.getenv('MAX_FILE_WORKERS', '2')),
-        'max_chunk_workers': int(os.getenv('MAX_CHUNK_WORKERS', '8')),
+        # 処理設定はコマンドオプションから取得（環境変数は使用しない）
         
         # API待機時間設定は削除（コマンドオプションから取得）
     }

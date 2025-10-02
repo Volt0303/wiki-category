@@ -60,9 +60,7 @@ MAX_CHUNK_WORKERS=10
                         assert config['openai_key'] == 'test-api-key-from-file'
                         assert config['embedding_model'] == 'text-embedding-3-large'
                         assert config['collection_id'] == 'test-collection-from-file'
-                        assert config['batch_size'] == 100
-                        assert config['max_file_workers'] == 3
-                        assert config['max_chunk_workers'] == 10
+                        # batch_size, max_file_workers, max_chunk_workers are now command-only options
                         
                         # Verify load_dotenv was called
                         mock_load_dotenv.assert_called_once()
@@ -92,9 +90,7 @@ MAX_CHUNK_WORKERS=10
                 assert config['openai_key'] == 'test-api-key-from-env'
                 assert config['embedding_model'] == 'text-embedding-3-small'
                 assert config['collection_id'] == 'test-collection-from-env'
-                assert config['batch_size'] == 75
-                assert config['max_file_workers'] == 4
-                assert config['max_chunk_workers'] == 12
+                # batch_size, max_file_workers, max_chunk_workers are now command-only options
     
     @patch('generate_embeddings.logger', None)
     def test_load_config_with_defaults(self):
@@ -113,9 +109,7 @@ MAX_CHUNK_WORKERS=10
                 assert config['openai_key'] == 'test-api-key'
                 assert config['embedding_model'] == 'text-embedding-3-small'  # default
                 assert config['collection_id'] is None  # default
-                assert config['batch_size'] == 50  # default
-                assert config['max_file_workers'] == 2  # default
-                assert config['max_chunk_workers'] == 8  # default
+                # batch_size, max_file_workers, max_chunk_workers are now command-only options
     
     @patch('generate_embeddings.logger', None)
     def test_load_config_missing_openai_key(self):
@@ -132,8 +126,8 @@ MAX_CHUNK_WORKERS=10
                 assert "Missing required configuration: OPENAI_API_KEY" in str(exc_info.value)
     
     @patch('generate_embeddings.logger', None)
-    def test_load_config_invalid_integer_values(self):
-        """Test handling of invalid integer values"""
+    def test_load_config_no_longer_validates_batch_params(self):
+        """Test that batch parameters are no longer validated in load_config"""
         with patch('generate_embeddings.Path') as mock_path:
             mock_path_instance = Mock()
             mock_path_instance.exists.return_value = False
@@ -141,12 +135,14 @@ MAX_CHUNK_WORKERS=10
             
             with patch.dict(os.environ, {
                 'OPENAI_API_KEY': 'test-api-key',
-                'BATCH_SIZE': 'invalid_number',
+                'BATCH_SIZE': 'invalid_number',  # These are ignored now
                 'MAX_FILE_WORKERS': 'not_a_number',
                 'MAX_CHUNK_WORKERS': 'also_not_a_number'
             }):
-                with pytest.raises(ValueError):
-                    load_config()
+                # Should not raise ValueError since these env vars are ignored
+                config = load_config()
+                assert config['openai_key'] == 'test-api-key'
+                # batch parameters are not in config anymore
 
 
 class TestGetCollectionId:
