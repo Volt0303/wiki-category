@@ -81,8 +81,7 @@ def load_config() -> Dict[str, Any]:
         'max_file_workers': int(os.getenv('MAX_FILE_WORKERS', '2')),
         'max_chunk_workers': int(os.getenv('MAX_CHUNK_WORKERS', '8')),
         
-        # API待機時間設定
-        'api_wait_time': float(os.getenv('API_WAIT_TIME', '0.1'))
+        # API待機時間設定は削除（コマンドオプションから取得）
     }
     
     # OpenAI APIキーのみ必須チェック
@@ -332,6 +331,7 @@ def process_single_file_worker(
     collection_id: str,
     max_chunk_workers: int,
     batch_size: int,
+    api_wait_time: float,
     skip_existing: bool = False
 ) -> dict:
     """1つのファイルを処理する独立プロセス"""
@@ -354,7 +354,7 @@ def process_single_file_worker(
         # 3. バッチ作成とメイン処理
         processed_count = process_file_batches(
             input_path, output_path, embeddings, collection_id, 
-            max_chunk_workers, batch_size, config['api_wait_time']
+            max_chunk_workers, batch_size, api_wait_time
         )
         
         # 4. 完了処理
@@ -380,6 +380,7 @@ def generate_command(
     batch_size: int = typer.Option(50, "--batch-size", help="API batch size"),
     max_file_workers: int = typer.Option(2, "--max-file-workers", help="File parallel workers"),
     max_chunk_workers: int = typer.Option(8, "--max-chunk-workers", help="Chunk parallel workers"),
+    api_wait_time: float = typer.Option(0.1, "--api-wait-time", help="API call wait time in seconds"),
     skip_existing: bool = typer.Option(False, "--skip-existing", help="Skip existing output files"),
     dry_run: bool = typer.Option(False, "--dry-run", help="Show what would be processed"),
     log_level: str = typer.Option("INFO", "--log-level", help="Set logging level"),
@@ -407,7 +408,7 @@ def generate_command(
         logger.info(f"📁 Target files: {len(target_files)} files")
         logger.info(f"📝 Collection ID: {final_collection_id}")
         logger.info(f"🤖 Embedding model: {config['embedding_model']}")
-        logger.info(f"⚙️  Config: {max_file_workers} file workers, {max_chunk_workers} chunk workers, batch size {batch_size}, API wait time {config['api_wait_time']}")
+        logger.info(f"⚙️  Config: {max_file_workers} file workers, {max_chunk_workers} chunk workers, batch size {batch_size}, API wait time {api_wait_time}")
         
         if dry_run:
             logger.info("🔍 Dry run mode - showing what would be processed:")
@@ -433,6 +434,7 @@ def generate_command(
                     final_collection_id,
                     max_chunk_workers,
                     batch_size,
+                    api_wait_time,
                     skip_existing
                 )
                 futures.append((file_path, future))

@@ -201,8 +201,7 @@ class TestProcessSingleFileWorker:
         
         config = {
             'embedding_model': 'text-embedding-3-small',
-            'openai_key': 'test-api-key',
-            'api_wait_time': 0.1
+            'openai_key': 'test-api-key'
         }
         
         collection_id = "test-collection-id"
@@ -233,6 +232,7 @@ class TestProcessSingleFileWorker:
                         collection_id,
                         max_chunk_workers=2,
                         batch_size=1,
+                        api_wait_time=0.1,
                         skip_existing=False
                     )
                     
@@ -251,10 +251,16 @@ class TestProcessSingleFileWorker:
                         output_lines = f.readlines()
                         assert len(output_lines) == 2
                         
-                        first_result = json.loads(output_lines[0])
-                        assert first_result["record_id"] == "uuid1"
-                        assert first_result["collection_id"] == collection_id
-                        assert first_result["document"] == "Test content 1."
+                        # Check results (order may vary due to parallel processing)
+                        results = [json.loads(line) for line in output_lines]
+                        record_ids = [result["record_id"] for result in results]
+                        assert set(record_ids) == {"uuid1", "uuid2"}
+                        
+                        # Verify all results have correct structure
+                        for result in results:
+                            assert result["collection_id"] == collection_id
+                            assert result["document"] in ["Test content 1.", "Test content 2."]
+                            assert "metadata" in result
     
     @patch('generate_embeddings.logger')
     def test_process_single_file_worker_skip_existing(self, mock_logger):
@@ -262,8 +268,7 @@ class TestProcessSingleFileWorker:
         
         config = {
             'embedding_model': 'text-embedding-3-small',
-            'openai_key': 'test-api-key',
-            'api_wait_time': 0.1
+            'openai_key': 'test-api-key'
         }
         
         collection_id = "test-collection-id"
@@ -290,6 +295,7 @@ class TestProcessSingleFileWorker:
                 collection_id,
                 max_chunk_workers=2,
                 batch_size=1,
+                api_wait_time=0.1,
                 skip_existing=True
             )
             
@@ -307,8 +313,7 @@ class TestProcessSingleFileWorker:
         
         config = {
             'embedding_model': 'text-embedding-3-small',
-            'openai_key': 'test-api-key',
-            'api_wait_time': 0.1
+            'openai_key': 'test-api-key'
         }
         
         collection_id = "test-collection-id"
@@ -336,6 +341,7 @@ class TestProcessSingleFileWorker:
                         collection_id,
                         max_chunk_workers=1,
                         batch_size=1,
+                        api_wait_time=0.1,
                         skip_existing=False
                     )
                 
@@ -470,8 +476,7 @@ class TestEndToEndIntegration:
         
         config = {
             'embedding_model': 'text-embedding-3-small',
-            'openai_key': 'test-api-key',
-            'api_wait_time': 0.1
+            'openai_key': 'test-api-key'
         }
         
         collection_id = "1ec96eba-7a6a-4c61-8bee-7fac07b6f0b9"
@@ -509,6 +514,7 @@ class TestEndToEndIntegration:
                         collection_id,
                         max_chunk_workers=2,
                         batch_size=2,
+                        api_wait_time=0.1,
                         skip_existing=False
                     )
                     
