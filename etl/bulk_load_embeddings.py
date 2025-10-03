@@ -12,6 +12,8 @@ import json
 import glob
 import logging
 import time
+import html
+import re
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 
@@ -103,29 +105,82 @@ def count_lines(file_path: str) -> int:
     with open(file_path, 'r') as f:
         return sum(1 for _ in f)
 
+def sanitize_text(text: str) -> str:
+    # 1. HTMLエンティティを展開
+    text = html.unescape(text)
+    # 2. 改行・空白正規化
+    text = text.replace("\n", " ").replace("\r", " ")
+    text = ' '.join(text.split())
+    # 3. 裸の "" だけはスペースに変換
+    text = text.replace('""', ' ')
+    # 4. 裸の " を \" に
+    text = re.sub(r'(?<!\\)"', r'\\"', text)
+    # 5. (\ の次が n, r, t, u, ", \, / 以外なら削除する）
+    text = re.sub(r'\\(?![nrtu"\\/])', r'\\\\', text)
+    return text
+
 
 def bulk_load_file_staging(connection, file_path: str, table_name: str) -> int:
-    """ステージング方式での一括ロード"""
+    """ステージング方式での一括ロード（行単位処理）"""
     logger.info(f"📁 Loading {Path(file_path).name}")
     
-    abs_file_path = Path(file_path).resolve()
     start_time = time.time()
     
     with connection.cursor() as cursor:
         try:
             # 1. ステージングテーブル作成
+            logger.info("Creating staging table...")
             cursor.execute("CREATE TEMP TABLE staging_raw (data jsonb)")
             
-            # 2. JSONLファイルを丸ごとロード
-            cursor.execute(f"COPY staging_raw(data) FROM '{abs_file_path}'")
+            # 2. 行単位でJSONL処理とストリーミング送信
+            logger.info("Starting COPY FROM STDIN...")
+            with cursor.copy("COPY staging_raw(data) FROM STDIN") as copy:
+                with open(file_path, 'r', encoding='utf-8') as f:
+                    for line in f:
+                        if line.strip():
+                            try:
+                                # JSON解析
+                                data = json.loads(line)
+                                
+                                # documentフィールドの改行処理
+                                if 'document' in data and isinstance(data['document'], str):
+                                    data['document'] = sanitize_text(data['document'])
+
+                                # documentフィールドの改行処理
+                                if "metadata" in data and isinstance(data["metadata"], dict):
+                                    if "title" in data["metadata"] and isinstance(data["metadata"]["title"], str):
+                                        data["metadata"]["title"] = sanitize_text(data["metadata"]["title"])
+                                
+                                # 処理済みJSONを送信
+                                processed_line = json.dumps(data, ensure_ascii=False)
+                                
+                                # デバッグ用
+                                """
+                                parsed = json.loads(processed_line)
+                                if "TBWA" in data.get("metadata", {}).get("title", ""):
+                                    logger.error(f"Before sanitize title: {repr(data['metadata']['title'])}")
+                                    logger.error(f"Suspicious title: {parsed['metadata']['title']}")
+                                    logger.error(f"Suspicious title repr: {repr(parsed['metadata']['title'])}")
+                                if "TBWA" in parsed.get("document", ""):
+                                    logger.error(f"After sanitize document: {repr(data['document'])}")
+                                    logger.error(f"Before sanitize document: {parsed['document']}")
+                                    logger.error(f"Suspicious document: {repr(parsed['document'])}...")
+                                """
+
+                                copy.write(processed_line + '\n')
+                                
+                            except json.JSONDecodeError as e:
+                                logger.error(f"Invalid JSON at line: {e}")
+                                raise
             
             # 3. ステージングから本テーブルに変換・挿入
+            logger.info("COPY completed, starting INSERT...")
             cursor.execute(f"""
                 INSERT INTO {table_name} (id, collection_id, embedding, document, cmetadata)
                 SELECT
                     data->>'record_id',
                     (data->>'collection_id')::uuid,
-                    (data->'embedding')::vector,
+                    (data->'embedding')::text::vector,
                     data->>'document',
                     data->'metadata'
                 FROM staging_raw
@@ -134,10 +189,15 @@ def bulk_load_file_staging(connection, file_path: str, table_name: str) -> int:
             # 4. 件数取得（本テーブルから）
             cursor.execute(f"SELECT COUNT(*) FROM {table_name}")
             count = cursor.fetchone()[0]
-            
-        finally:
-            # 5. ステージングテーブル削除
-            cursor.execute("DROP TABLE IF EXISTS staging_raw")
+
+            # コミット
+            logger.info("Committing transaction...")
+            connection.commit()
+
+        except Exception as e:
+            logger.error(f"❌ Detailed error at step: {e}")
+            connection.rollback()  # 明示的にロールバック
+            raise
     
     elapsed = time.time() - start_time
     logger.info(f"✅ Completed {Path(file_path).name}: {count:,} records in {elapsed:.1f}s")
@@ -200,6 +260,7 @@ def bulk_load_command(
                 logger.info(f"      • {Path(f).name} ({record_count:,} records)")
             
             logger.info(f"   📊 Total records to load: {total_records:,}")
+            logger.info("   💡 Processing method: Line-by-line with newline normalization")
             return
         
         # 実際の処理実行

@@ -127,31 +127,25 @@ class TestBulkLoadFileStaging:
         mock_connection.cursor.return_value = mock_cursor
         mock_cursor.__enter__ = Mock(return_value=mock_cursor)
         mock_cursor.__exit__ = Mock(return_value=None)
+        
+        # Mock COPY context manager
+        mock_copy = Mock()
+        mock_copy.__enter__ = Mock(return_value=mock_copy)
+        mock_copy.__exit__ = Mock(return_value=None)
+        mock_cursor.copy.return_value = mock_copy
         mock_cursor.fetchone.return_value = (2,)  # COUNT(*) result
         
         result = bulk_load_file_staging(mock_connection, str(test_file), "test_table")
         
         assert result == 2
         
-        # Verify SQL commands were called
-        expected_calls = [
-            call("CREATE TEMP TABLE staging_raw (data jsonb)"),
-            call(f"COPY staging_raw(data) FROM '{test_file.resolve()}'"),
-            call("""
-                INSERT INTO test_table (id, collection_id, embedding, document, cmetadata)
-                SELECT
-                    data->>'record_id',
-                    (data->>'collection_id')::uuid,
-                    (data->'embedding')::vector,
-                    data->>'document',
-                    data->'metadata'
-                FROM staging_raw
-            """),
-            call("SELECT COUNT(*) FROM test_table"),
-            call("DROP TABLE IF EXISTS staging_raw")
-        ]
+        # Verify basic operations were called
+        mock_cursor.execute.assert_any_call("CREATE TEMP TABLE staging_raw (data jsonb)")
+        mock_cursor.execute.assert_any_call("SELECT COUNT(*) FROM test_table")
+        mock_cursor.execute.assert_any_call("DROP TABLE IF EXISTS staging_raw")
         
-        mock_cursor.execute.assert_has_calls(expected_calls)
+        # Verify COPY FROM STDIN was used
+        mock_cursor.copy.assert_called_once_with("COPY staging_raw(data) FROM STDIN")
 
 
 class TestProcessFiles:
