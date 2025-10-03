@@ -106,17 +106,39 @@ def count_lines(file_path: str) -> int:
         return sum(1 for _ in f)
 
 def sanitize_text(text: str) -> str:
+    """
+    document, metadataのtitleのサニタイズ。
+    wikiの性質上どのような特湯文字が入ってくるわからないので、
+    バチ処理を様子見しつつ、エラーが出たら新しい処理を追加する。
+    """
+
     # 1. HTMLエンティティを展開
     text = html.unescape(text)
+
     # 2. 改行・空白正規化
     text = text.replace("\n", " ").replace("\r", " ")
     text = ' '.join(text.split())
-    # 3. 裸の "" だけはスペースに変換
+    
+    # 3. <br> → スペース
+    text = text.replace("<br>", " ")
+
+    # 4. 裸の "" だけはスペースに変換
     text = text.replace('""', ' ')
-    # 4. 裸の " を \" に
+    
+    # 5. 裸の " を \" に
     text = re.sub(r'(?<!\\)"', r'\\"', text)
-    # 5. (\ の次が n, r, t, u, ", \, / 以外なら削除する）
+
+    # 7. LaTeXの矢印類
+    text = text.replace("\\uparrow", "↑")
+    text = text.replace("\\downarrow", "↓")
+    text = text.replace("\\rightleftarrows", "⇌")
+
+    # 8. \math...{...} 系 → 中身だけ残す
+    text = re.sub(r'\\math[a-zA-Z]+\{([^}]*)\}', r'\1', text)
+    
+    # 9. (\ の次が n, r, t, u, ", \, / 以外なら削除する）
     text = re.sub(r'\\(?![nrtu"\\/])', r'\\\\', text)
+    
     return text
 
 
@@ -200,7 +222,7 @@ def bulk_load_file_staging(connection, file_path: str, table_name: str) -> int:
             raise
     
     elapsed = time.time() - start_time
-    logger.info(f"✅ Completed {Path(file_path).name}: {count:,} records in {elapsed:.1f}s")
+    logger.info(f"✅ Completed {Path(file_path).name}: {elapsed:.1f}s")
     return count
 
 
@@ -218,7 +240,7 @@ def process_files(connection, target_files: List[str], table_name: str):
             raise  # エラーで即座に停止
     
     total_elapsed = time.time() - total_start_time
-    logger.info(f"🎉 All completed: {total_processed:,} records loaded to {table_name} in {total_elapsed:.1f}s")
+    logger.info(f"🎉 All completed: {total_processed:,} records exist in {table_name} : {total_elapsed:.1f}s")
 
 
 def bulk_load_command(
