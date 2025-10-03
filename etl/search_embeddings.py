@@ -19,6 +19,8 @@ try:
     import psycopg
     from dotenv import load_dotenv
     from langchain_openai import OpenAIEmbeddings
+    from src.utils.query_enhancer import enhance_query_with_llm
+    from src.utils.search_display import display_query_info
 except ImportError as e:
     print(f"Required package not found: {e}")
     print("Please install required packages:")
@@ -69,6 +71,10 @@ def load_config() -> Dict[str, Any]:
         # OpenAI API設定
         'openai_key': os.getenv('OPENAI_API_KEY'),
         'embedding_model': os.getenv('EMBEDDING_MODEL', 'text-embedding-3-small'),
+        
+        # Query Enhancement設定
+        'enhancement_model': os.getenv('ENHANCEMENT_MODEL', 'gpt-5-mini'),
+        'enhancement_temperature': float(os.getenv('ENHANCEMENT_TEMPERATURE', '0.1')),
         
         # PostgreSQL接続設定
         'host': os.getenv('VECTOR_DB_HOST'),
@@ -204,7 +210,9 @@ def search_command(
         callback=lambda _, value: validate_threshold(value) if value is not None else value
     ),
     preview_length: int = typer.Option(150, "--preview", "-p", help="Preview length of article content"),
-    log_level: str = typer.Option("INFO", "--log-level", help="Set logging level")
+    log_level: str = typer.Option("INFO", "--log-level", help="Set logging level"),
+    query_enhanced: bool = typer.Option(False, "--query-enhanced", help="Enable LLM-based query enhancement"),
+    enhancement_template: str = typer.Option("default", "--template", help="Enhancement template (default, academic, technical)")
 ):
     """Embedding Vector Search CLI"""
     
@@ -216,8 +224,17 @@ def search_command(
         # 設定読み込み
         config = load_config()
         
+        # クエリ拡張処理
+        if query_enhanced:
+            enhanced_query = enhance_query_with_llm(query, config, enhancement_template, logger)
+            display_query_info(query, enhanced_query, True, config.get('enhancement_model', 'gpt-5-mini'))
+            final_query = enhanced_query
+        else:
+            display_query_info(query, query, False, None)
+            final_query = query
+        
         # 質問文の埋め込みベクトル生成
-        query_vector = generate_query_embedding(query, config)
+        query_vector = generate_query_embedding(final_query, config)
         
         # PostgreSQL接続
         logger.info(f"🗄️  Connecting to database: {config['dbname']} on {config['host']}")
@@ -240,7 +257,7 @@ def search_command(
             )
             
             # 結果表示
-            display_results(query, results, threshold, preview_length)
+            display_results(final_query, results, threshold, preview_length)
             
         finally:
             connection.close()
