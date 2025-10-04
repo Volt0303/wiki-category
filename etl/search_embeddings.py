@@ -76,6 +76,11 @@ def load_config() -> Dict[str, Any]:
         'enhancement_model': os.getenv('ENHANCEMENT_MODEL', 'gpt-5-mini'),
         'enhancement_temperature': float(os.getenv('ENHANCEMENT_TEMPERATURE', '0.1')),
         
+        # RAG回答生成設定
+        'rag_model': os.getenv('RAG_MODEL', 'gpt-4o-mini'),
+        'rag_temperature': float(os.getenv('RAG_TEMPERATURE', '0.3')),
+        'rag_max_tokens': int(os.getenv('RAG_MAX_TOKENS', '2000')),
+        
         # PostgreSQL接続設定
         'host': os.getenv('VECTOR_DB_HOST'),
         'port': os.getenv('VECTOR_DB_PORT', '5432'),
@@ -212,7 +217,9 @@ def search_command(
     preview_length: int = typer.Option(150, "--preview", "-p", help="Preview length of article content"),
     log_level: str = typer.Option("INFO", "--log-level", help="Set logging level"),
     query_enhanced: bool = typer.Option(False, "--query-enhanced", help="Enable LLM-based query enhancement"),
-    enhancement_template: str = typer.Option("default", "--template", help="Enhancement template (default, academic, technical)")
+    enhancement_template: str = typer.Option("default", "--template", help="Enhancement template (default, academic, technical)"),
+    rag_answer: bool = typer.Option(False, "--rag-answer", help="Enable RAG answer generation"),
+    rag_template: str = typer.Option("default", "--rag-template", help="RAG template (default, academic, technical)")
 ):
     """Embedding Vector Search CLI"""
     
@@ -258,6 +265,27 @@ def search_command(
             
             # 結果表示
             display_results(final_query, results, threshold, preview_length)
+            
+            # RAG回答生成（オプション）
+            if rag_answer:
+                if not results:
+                    print("\n⚠️  検索結果がないため、RAG回答を生成できません。")
+                else:
+                    print(f"\n🤖 RAG回答生成中... (モデル: {config.get('rag_model', 'gpt-4o-mini')})")
+                    
+                    try:
+                        from src.utils.rag_generator import generate_rag_answer
+                        rag_response = generate_rag_answer(query, results, config, rag_template, logger)
+                        
+                        print(f"\n{'='*80}")
+                        print("🎯 RAG生成回答")
+                        print(f"{'='*80}")
+                        print(rag_response)
+                        print(f"{'='*80}\n")
+                        
+                    except Exception as e:
+                        logger.error(f"❌ RAG answer generation failed: {e}")
+                        print(f"\n❌ RAG回答生成に失敗しました: {e}")
             
         finally:
             connection.close()
