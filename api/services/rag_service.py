@@ -3,7 +3,7 @@ RAG answer generation service
 
 tmp_refのgenerate_rag_answer関数を非同期化し、履歴対応を追加
 """
-from typing import Dict, Any, List, Tuple, Optional
+from typing import Dict, Any, List, Tuple, Optional, AsyncIterator
 from langchain_openai import ChatOpenAI
 import logging
 import time
@@ -200,6 +200,80 @@ URL: {url}
             
             # 本番環境では詳細なエラーを隠す
             return "申し訳ございませんが、回答の生成に失敗しました。しばらく時間をおいて再度お試しください。"
+    
+    async def generate_answer_stream(
+        self,
+        original_query: str,
+        search_results: List[Tuple[str, str, str, float]],
+        config: Dict[str, Any],
+        template_name: str = "default",
+        history: Optional[List[Dict[str, str]]] = None
+    ) -> AsyncIterator[str]:
+        """
+        RAG回答をストリーミング生成
+        
+        generate_answer() のストリーミング版
+        LangChain の astream() を使用してチャンクごとに yield
+        
+        Args:
+            original_query: 拡張前のオリジナルクエリ
+            search_results: 検索結果（document, title, url, similarity）
+            config: 設定辞書
+            template_name: 使用するテンプレート名
+            history: 会話履歴（オプション）
+            
+        Yields:
+            str: 生成されたテキストチャンク
+        """
+        try:
+            # 設定検証
+            self._validate_rag_config(config)
+            
+            # 検索結果チェック
+            if not search_results:
+                yield "申し訳ございませんが、関連する情報が見つかりませんでした。"
+                return
+            
+            logger.info(f"🤖 Generating streaming RAG answer with {config.get('rag_model', 'gpt-4o-mini')}")
+            if history:
+                logger.info(f"📝 Using conversation history ({len(history)} messages)")
+            
+            # チャットクライアント取得
+            chat_client = await self._get_chat_client(
+                config.get('rag_model', 'gpt-4o-mini'),
+                config.get('rag_temperature', 0.3),
+                config.get('rag_max_tokens', 2000),
+                config['openai_api_key']
+            )
+            
+            # テンプレート読み込み
+            system_prompt = self.template_service.load_rag_prompt(template_name)
+            
+            # ユーザープロンプト構築
+            user_prompt = self._build_user_prompt(original_query, search_results, history)
+            
+            # ストリーミング実行
+            start_time = time.time()
+            total_chars = 0
+            
+            async for chunk in chat_client.astream([
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt}
+            ]):
+                content = chunk.content
+                if content:
+                    total_chars += len(content)
+                    yield content
+            
+            elapsed = time.time() - start_time
+            logger.info(f"✅ RAG streaming completed in {elapsed:.2f}s (total: {total_chars} chars)")
+            
+        except RAGError:
+            raise
+        except Exception as e:
+            error_msg = f"RAG streaming failed: {e}"
+            logger.error(f"❌ {error_msg}")
+            yield "申し訳ございませんが、回答の生成に失敗しました。"
     
     async def test_generation(self, config: Dict[str, Any]) -> bool:
         """
