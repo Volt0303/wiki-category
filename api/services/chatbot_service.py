@@ -4,7 +4,7 @@ Main chatbot service orchestrating the entire RAG pipeline
 tmp_refのsearch_commandの処理フローを踏襲し、
 履歴対応と環境変数対応の検索パラメータを追加
 """
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, Optional, List, Tuple, AsyncIterator
 import logging
 import time
 from core.exceptions import ChatbotError
@@ -35,6 +35,51 @@ class ChatbotService:
         self.vector_db_service = vector_db_service
         
         logger.info("🤖 Chatbot service initialized")
+    
+    async def _prepare_search_results(
+        self,
+        query: str,
+        config: Dict[str, Any],
+        template_name: str = "default",
+        search_limit: Optional[int] = None,
+        search_threshold: Optional[float] = None
+    ) -> Tuple[str, List[Tuple[str, str, str, float]]]:
+        """
+        Phase 1-3 の共通処理: クエリ拡張 → 埋め込み → ベクトル検索
+        
+        Args:
+            query: ユーザーの質問
+            config: 設定辞書
+            template_name: 使用するテンプレート名
+            search_limit: 検索結果の最大件数
+            search_threshold: 類似度閾値
+            
+        Returns:
+            Tuple[enhanced_query, search_results]
+        """
+        # Phase 1: クエリ拡張
+        logger.info("🚀 Phase 1: Query enhancement")
+        enhanced_query = await self.query_enhancer.enhance_query(
+            query, config, template_name
+        )
+        
+        # Phase 2: 埋め込みベクトル生成
+        logger.info("🚀 Phase 2: Embedding generation")
+        query_vector = await self.embedding_service.generate_embedding(
+            enhanced_query, config
+        )
+        
+        # Phase 3: ベクトル検索
+        logger.info("🚀 Phase 3: Vector search")
+        search_results = await self.vector_db_service.search_similar_documents(
+            query_vector,
+            limit=search_limit,
+            threshold=search_threshold
+        )
+        
+        logger.info(f"📊 Found {len(search_results)} sources")
+        
+        return enhanced_query, search_results
     
     async def process_query(
         self, 
@@ -71,27 +116,12 @@ class ChatbotService:
             logger.info(f"📝 Using conversation history ({len(history)} messages)")
         
         try:
-            # 1. クエリ拡張（tmp_refのフェーズ1と同様）
-            logger.info("🚀 Phase 1: Query enhancement")
-            enhanced_query = await self.query_enhancer.enhance_query(
-                query, config, template_name
+            # Phase 1-3: 共通処理
+            enhanced_query, search_results = await self._prepare_search_results(
+                query, config, template_name, search_limit, search_threshold
             )
             
-            # 2. 埋め込みベクトル生成（tmp_refのフェーズ2と同様）
-            logger.info("🚀 Phase 2: Embedding generation")
-            query_vector = await self.embedding_service.generate_embedding(
-                enhanced_query, config
-            )
-            
-            # 3. ベクトル検索（tmp_refのフェーズ3と同様）
-            logger.info("🚀 Phase 3: Vector search")
-            search_results = await self.vector_db_service.search_similar_documents(
-                query_vector,
-                limit=search_limit,      # Noneの場合は環境変数値を使用
-                threshold=search_threshold # Noneの場合は環境変数値を使用
-            )
-            
-            # 4. RAG回答生成（tmp_refのフェーズ4と同様、履歴対応）
+            # Phase 4: RAG回答生成（通常版）
             logger.info("🚀 Phase 4: RAG answer generation")
             answer = await self.rag_service.generate_answer(
                 query, search_results, config, template_name, history
@@ -131,6 +161,61 @@ class ChatbotService:
             processing_time = time.time() - start_time
             logger.error(f"❌ Query processing failed after {processing_time:.2f}s: {e}")
             raise ChatbotError(f"Query processing failed: {e}")
+    
+    async def process_query_stream(
+        self, 
+        query: str, 
+        config: Dict[str, Any],
+        template_name: str = "default",
+        history: Optional[List[Dict[str, str]]] = None,
+        search_limit: Optional[int] = None,
+        search_threshold: Optional[float] = None
+    ) -> AsyncIterator[str]:
+        """
+        クエリ処理のストリーミング版
+        
+        Phase 1-3 は通常通り実行し、Phase 4 のみストリーミング
+        
+        Args:
+            query: ユーザーの質問
+            config: 設定辞書
+            template_name: 使用するテンプレート名
+            history: 会話履歴（オプション）
+            search_limit: 検索結果の最大件数
+            search_threshold: 類似度閾値
+            
+        Yields:
+            str: 生成されたテキストチャンク
+        """
+        if not query or not query.strip():
+            raise ChatbotError("Empty query provided")
+        
+        start_time = time.time()
+        logger.info(f"🔍 Processing streaming query: \"{query[:50]}...\"")
+        
+        if history:
+            logger.info(f"📝 Using conversation history ({len(history)} messages)")
+        
+        try:
+            # Phase 1-3: 共通処理（通常版と同じメソッドを使用）
+            enhanced_query, search_results = await self._prepare_search_results(
+                query, config, template_name, search_limit, search_threshold
+            )
+            
+            # Phase 4: RAG回答生成（ストリーミング版）
+            logger.info("🚀 Phase 4: Streaming RAG answer generation")
+            async for chunk in self.rag_service.generate_answer_stream(
+                query, search_results, config, template_name, history
+            ):
+                yield chunk
+            
+            processing_time = time.time() - start_time
+            logger.info(f"✅ Streaming query processed in {processing_time:.2f}s")
+            
+        except Exception as e:
+            processing_time = time.time() - start_time
+            logger.error(f"❌ Streaming query failed after {processing_time:.2f}s: {e}")
+            raise ChatbotError(f"Streaming query processing failed: {e}")
     
     async def health_check(self, config: Dict[str, Any]) -> Dict[str, Any]:
         """
