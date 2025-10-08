@@ -47,6 +47,7 @@ yarn-error.log*
 .next/
 out/
 build/
+!frontend/lib/
 
 # Environment variables
 .env
@@ -59,7 +60,6 @@ build/
 !env.example
 
 # IDE
-.vscode/
 .idea/
 *.swp
 *.swo
