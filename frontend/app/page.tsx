@@ -303,7 +303,7 @@ export default function ChatPage() {
           </Button>
         </div>
         <p className="text-xs text-muted-foreground mt-2">
-          Enterで送信、Shift+Enterで改行
+          Enterで送信、Shift+Enterで改行。リロードすると履歴は消えます。
         </p>
       </form>
     </div>
