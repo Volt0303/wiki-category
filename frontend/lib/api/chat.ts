@@ -25,8 +25,8 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
-  ChatEndpointApiV1ChatPostParams,
   ChatRequest,
+  ChatResponse,
   ClearCacheEndpointApiV1CacheClearPost200,
   HTTPValidationError,
   HealthCheckResponse,
@@ -42,22 +42,20 @@ type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
 /**
- * チャットエンドポイント（通常/ストリーミング両対応）
+ * チャットエンドポイント（通常モード）
 
 Args:
     request: チャットリクエスト
-    streaming: ストリーミングモード（デフォルト: False）
     http_request: HTTPリクエスト
     chatbot_service: チャットボットサービス
     settings: アプリケーション設定
     
 Returns:
-    ChatResponse: 通常モードの場合
-    StreamingResponse: ストリーミングモードの場合
+    ChatResponse: チャットレスポンス
  * @summary Chat Endpoint
  */
 export type chatEndpointApiV1ChatPostResponse200 = {
-  data: unknown
+  data: ChatResponse
   status: 200
 }
 
@@ -72,25 +70,17 @@ export type chatEndpointApiV1ChatPostResponse = chatEndpointApiV1ChatPostRespons
   headers: Headers;
 }
 
-export const getChatEndpointApiV1ChatPostUrl = (params?: ChatEndpointApiV1ChatPostParams,) => {
-  const normalizedParams = new URLSearchParams();
+export const getChatEndpointApiV1ChatPostUrl = () => {
 
-  Object.entries(params || {}).forEach(([key, value]) => {
-    
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : value.toString())
-    }
-  });
 
-  const stringifiedParams = normalizedParams.toString();
+  
 
-  return stringifiedParams.length > 0 ? `/api/chat/api/v1/chat?${stringifiedParams}` : `/api/chat/api/v1/chat`
+  return `/api/chat/api/v1/chat`
 }
 
-export const chatEndpointApiV1ChatPost = async (chatRequest: ChatRequest,
-    params?: ChatEndpointApiV1ChatPostParams, options?: RequestInit): Promise<chatEndpointApiV1ChatPostResponse> => {
+export const chatEndpointApiV1ChatPost = async (chatRequest: ChatRequest, options?: RequestInit): Promise<chatEndpointApiV1ChatPostResponse> => {
   
-  return customFetcher<chatEndpointApiV1ChatPostResponse>(getChatEndpointApiV1ChatPostUrl(params),
+  return customFetcher<chatEndpointApiV1ChatPostResponse>(getChatEndpointApiV1ChatPostUrl(),
   {      
     ...options,
     method: 'POST',
@@ -104,8 +94,8 @@ export const chatEndpointApiV1ChatPost = async (chatRequest: ChatRequest,
 
 
 export const getChatEndpointApiV1ChatPostMutationOptions = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof chatEndpointApiV1ChatPost>>, TError,{data: ChatRequest;params?: ChatEndpointApiV1ChatPostParams}, TContext>, request?: SecondParameter<typeof customFetcher>}
-): UseMutationOptions<Awaited<ReturnType<typeof chatEndpointApiV1ChatPost>>, TError,{data: ChatRequest;params?: ChatEndpointApiV1ChatPostParams}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof chatEndpointApiV1ChatPost>>, TError,{data: ChatRequest}, TContext>, request?: SecondParameter<typeof customFetcher>}
+): UseMutationOptions<Awaited<ReturnType<typeof chatEndpointApiV1ChatPost>>, TError,{data: ChatRequest}, TContext> => {
 
 const mutationKey = ['chatEndpointApiV1ChatPost'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -117,10 +107,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof chatEndpointApiV1ChatPost>>, {data: ChatRequest;params?: ChatEndpointApiV1ChatPostParams}> = (props) => {
-          const {data,params} = props ?? {};
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof chatEndpointApiV1ChatPost>>, {data: ChatRequest}> = (props) => {
+          const {data} = props ?? {};
 
-          return  chatEndpointApiV1ChatPost(data,params,requestOptions)
+          return  chatEndpointApiV1ChatPost(data,requestOptions)
         }
 
         
@@ -136,15 +126,112 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
  * @summary Chat Endpoint
  */
 export const useChatEndpointApiV1ChatPost = <TError = HTTPValidationError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof chatEndpointApiV1ChatPost>>, TError,{data: ChatRequest;params?: ChatEndpointApiV1ChatPostParams}, TContext>, request?: SecondParameter<typeof customFetcher>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof chatEndpointApiV1ChatPost>>, TError,{data: ChatRequest}, TContext>, request?: SecondParameter<typeof customFetcher>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof chatEndpointApiV1ChatPost>>,
         TError,
-        {data: ChatRequest;params?: ChatEndpointApiV1ChatPostParams},
+        {data: ChatRequest},
         TContext
       > => {
 
       const mutationOptions = getChatEndpointApiV1ChatPostMutationOptions(options);
+
+      return useMutation(mutationOptions , queryClient);
+    }
+    /**
+ * チャットストリーミングエンドポイント
+
+Args:
+    request: チャットリクエスト
+    http_request: HTTPリクエスト
+    chatbot_service: チャットボットサービス
+    settings: アプリケーション設定
+    
+Returns:
+    StreamingResponse: SSE形式のストリーミングレスポンス
+ * @summary Chat Stream Endpoint
+ */
+export type chatStreamEndpointApiV1ChatStreamPostResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type chatStreamEndpointApiV1ChatStreamPostResponse422 = {
+  data: HTTPValidationError
+  status: 422
+}
+    
+export type chatStreamEndpointApiV1ChatStreamPostResponseComposite = chatStreamEndpointApiV1ChatStreamPostResponse200 | chatStreamEndpointApiV1ChatStreamPostResponse422;
+    
+export type chatStreamEndpointApiV1ChatStreamPostResponse = chatStreamEndpointApiV1ChatStreamPostResponseComposite & {
+  headers: Headers;
+}
+
+export const getChatStreamEndpointApiV1ChatStreamPostUrl = () => {
+
+
+  
+
+  return `/api/chat/api/v1/chat/stream`
+}
+
+export const chatStreamEndpointApiV1ChatStreamPost = async (chatRequest: ChatRequest, options?: RequestInit): Promise<chatStreamEndpointApiV1ChatStreamPostResponse> => {
+  
+  return customFetcher<chatStreamEndpointApiV1ChatStreamPostResponse>(getChatStreamEndpointApiV1ChatStreamPostUrl(),
+  {      
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      chatRequest,)
+  }
+);}
+
+
+
+
+export const getChatStreamEndpointApiV1ChatStreamPostMutationOptions = <TError = HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof chatStreamEndpointApiV1ChatStreamPost>>, TError,{data: ChatRequest}, TContext>, request?: SecondParameter<typeof customFetcher>}
+): UseMutationOptions<Awaited<ReturnType<typeof chatStreamEndpointApiV1ChatStreamPost>>, TError,{data: ChatRequest}, TContext> => {
+
+const mutationKey = ['chatStreamEndpointApiV1ChatStreamPost'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+      
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof chatStreamEndpointApiV1ChatStreamPost>>, {data: ChatRequest}> = (props) => {
+          const {data} = props ?? {};
+
+          return  chatStreamEndpointApiV1ChatStreamPost(data,requestOptions)
+        }
+
+        
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ChatStreamEndpointApiV1ChatStreamPostMutationResult = NonNullable<Awaited<ReturnType<typeof chatStreamEndpointApiV1ChatStreamPost>>>
+    export type ChatStreamEndpointApiV1ChatStreamPostMutationBody = ChatRequest
+    export type ChatStreamEndpointApiV1ChatStreamPostMutationError = HTTPValidationError
+
+    /**
+ * @summary Chat Stream Endpoint
+ */
+export const useChatStreamEndpointApiV1ChatStreamPost = <TError = HTTPValidationError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof chatStreamEndpointApiV1ChatStreamPost>>, TError,{data: ChatRequest}, TContext>, request?: SecondParameter<typeof customFetcher>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof chatStreamEndpointApiV1ChatStreamPost>>,
+        TError,
+        {data: ChatRequest},
+        TContext
+      > => {
+
+      const mutationOptions = getChatStreamEndpointApiV1ChatStreamPostMutationOptions(options);
 
       return useMutation(mutationOptions , queryClient);
     }

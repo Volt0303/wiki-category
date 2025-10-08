@@ -249,7 +249,25 @@ async def chat_endpoint(
         )
 
 
-@router.post("/chat/stream")
+@router.post(
+    "/chat/stream",
+    response_class=StreamingResponse,
+    responses={
+        200: {
+            "description": "Server-Sent Events (SSE) ストリーム。OpenAI互換形式のチャンクを返します。",
+            "content": {
+                "text/event-stream": {
+                    "schema": {
+                        "type": "string",
+                        "format": "binary",
+                        "description": "SSE形式のストリーム。各行は 'data: {json}' 形式で、最後に 'data: [DONE]' が送信されます。"
+                    }
+                }
+            }
+        }
+    },
+    response_model=None
+)
 async def chat_stream_endpoint(
     request: ChatRequest,
     http_request: Request = None,
