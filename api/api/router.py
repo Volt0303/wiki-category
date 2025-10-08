@@ -156,27 +156,24 @@ async def _generate_sse_stream(
         yield f"data: {json.dumps(error_data, ensure_ascii=False)}\n\n"
 
 
-@router.post("/chat")
+@router.post("/chat", response_model=ChatResponse)
 async def chat_endpoint(
     request: ChatRequest,
-    streaming: bool = Query(default=False, description="ストリーミングモードを有効化"),
     http_request: Request = None,
     chatbot_service: ChatbotService = Depends(get_chatbot_service_dependency),
     settings: Settings = Depends(get_settings)
 ):
     """
-    チャットエンドポイント（通常/ストリーミング両対応）
+    チャットエンドポイント（通常モード）
     
     Args:
         request: チャットリクエスト
-        streaming: ストリーミングモード（デフォルト: False）
         http_request: HTTPリクエスト
         chatbot_service: チャットボットサービス
         settings: アプリケーション設定
         
     Returns:
-        ChatResponse: 通常モードの場合
-        StreamingResponse: ストリーミングモードの場合
+        ChatResponse: チャットレスポンス
     """
     # リクエストIDを生成・設定
     request_id = str(uuid.uuid4())
@@ -188,35 +185,19 @@ async def chat_endpoint(
     
     # 構造化ログ出力
     logger.info(
-        f"📥 Chat request (streaming={streaming})",
+        "📥 Chat request (non-streaming)",
         extra={
             'request_id': request_id,
             'trace_id': trace_id,
-            'streaming': streaming,
+            'streaming': False,
             'query_length': len(request.query),
             'has_history': bool(request.history)
         }
     )
     
-    # 共通: リクエストデータ準備
+    # リクエストデータ準備
     config, history_dict = _prepare_request_data(request, settings)
     
-    # ========== ストリーミングモード ==========
-    if streaming:
-        return StreamingResponse(
-            _generate_sse_stream(
-                chatbot_service, request, config, history_dict,
-                request_id, trace_id
-            ),
-            media_type="text/event-stream",
-            headers={
-                "Cache-Control": "no-cache",
-                "Connection": "keep-alive",
-                "X-Accel-Buffering": "no",
-            }
-        )
-    
-    # ========== 通常モード ==========
     try:
         start_time = time.time()
         
@@ -266,6 +247,62 @@ async def chat_endpoint(
                 "message": "内部サーバーエラーが発生しました"
             }
         )
+
+
+@router.post("/chat/stream")
+async def chat_stream_endpoint(
+    request: ChatRequest,
+    http_request: Request = None,
+    chatbot_service: ChatbotService = Depends(get_chatbot_service_dependency),
+    settings: Settings = Depends(get_settings)
+):
+    """
+    チャットストリーミングエンドポイント
+    
+    Args:
+        request: チャットリクエスト
+        http_request: HTTPリクエスト
+        chatbot_service: チャットボットサービス
+        settings: アプリケーション設定
+        
+    Returns:
+        StreamingResponse: SSE形式のストリーミングレスポンス
+    """
+    # リクエストIDを生成・設定
+    request_id = str(uuid.uuid4())
+    request_id_var.set(request_id)
+    
+    # Cloud Loggingのトレース情報取得
+    trace_header = http_request.headers.get('X-Cloud-Trace-Context', '') if http_request else ''
+    trace_id = trace_header.split('/')[0] if trace_header else None
+    
+    # 構造化ログ出力
+    logger.info(
+        "📥 Chat request (streaming)",
+        extra={
+            'request_id': request_id,
+            'trace_id': trace_id,
+            'streaming': True,
+            'query_length': len(request.query),
+            'has_history': bool(request.history)
+        }
+    )
+    
+    # リクエストデータ準備
+    config, history_dict = _prepare_request_data(request, settings)
+    
+    return StreamingResponse(
+        _generate_sse_stream(
+            chatbot_service, request, config, history_dict,
+            request_id, trace_id
+        ),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        }
+    )
 
 
 @router.get("/health", response_model=HealthCheckResponse)
