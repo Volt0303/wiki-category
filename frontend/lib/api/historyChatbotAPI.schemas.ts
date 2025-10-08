@@ -62,6 +62,18 @@ export interface ChatRequest {
   search_threshold?: ChatRequestSearchThreshold;
 }
 
+/**
+ * チャットレスポンスモデル
+ */
+export interface ChatResponse {
+  /** AI生成の回答 */
+  answer: string;
+  /** 参考にした情報源 */
+  sources: SourceInfo[];
+  /** 処理に関するメタデータ */
+  metadata: ResponseMetadata;
+}
+
 export interface HTTPValidationError {
   detail?: ValidationError[];
 }
@@ -91,6 +103,40 @@ export interface HealthCheckResponse {
 }
 
 /**
+ * レスポンスのメタデータ
+ */
+export interface ResponseMetadata {
+  /** 拡張されたクエリ */
+  enhanced_query: string;
+  /**
+   * 検索結果の件数
+   * @minimum 0
+   */
+  source_count: number;
+  /**
+   * 処理時間（秒）
+   * @minimum 0
+   */
+  processing_time: number;
+  /**
+   * 使用した検索件数制限
+   * @minimum 1
+   * @maximum 20
+   */
+  search_limit: number;
+  /**
+   * 使用した類似度閾値
+   * @minimum 0
+   * @maximum 1
+   */
+  search_threshold: number;
+  /** 使用したテンプレート名 */
+  template_name: string;
+  /** 会話履歴が使用されたかどうか */
+  has_history: boolean;
+}
+
+/**
  * コンポーネント情報
  */
 export type ServiceInfoResponseComponents = { [key: string]: unknown };
@@ -107,6 +153,22 @@ export interface ServiceInfoResponse {
   components: ServiceInfoResponseComponents;
 }
 
+/**
+ * 検索結果の情報源
+ */
+export interface SourceInfo {
+  /** 記事のタイトル */
+  title: string;
+  /** 記事のURL */
+  url: string;
+  /**
+   * 類似度スコア
+   * @minimum 0
+   * @maximum 1
+   */
+  similarity: number;
+}
+
 export type ValidationErrorLocItem = string | number;
 
 export interface ValidationError {
@@ -114,13 +176,6 @@ export interface ValidationError {
   msg: string;
   type: string;
 }
-
-export type ChatEndpointApiV1ChatPostParams = {
-/**
- * ストリーミングモードを有効化
- */
-streaming?: boolean;
-};
 
 export type ClearCacheEndpointApiV1CacheClearPost200 = {[key: string]: string};
 
