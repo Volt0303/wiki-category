@@ -14,6 +14,7 @@ import {
   MessageAvatar 
 } from '@/components/ai-elements/message';
 import { Response } from '@/components/ai-elements/response';
+import { Loader } from '@/components/ai-elements/loader';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Send } from 'lucide-react';
@@ -248,6 +249,16 @@ export default function ChatPage() {
                 </Message>
               );
             })
+          )}
+
+          {/* APIリクエスト中（ストリーミング開始前）のローダー */}
+          {status === 'submitted' && (
+            <Message from="assistant">
+              <MessageContent>
+                <Loader />
+              </MessageContent>
+              <MessageAvatar src="" name="AI" />
+            </Message>
           )}
         </ConversationContent>
         <ConversationScrollButton />
