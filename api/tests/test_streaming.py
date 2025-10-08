@@ -284,7 +284,7 @@ class TestAPIStreamingEndpoint:
         }
         
         response = client.post(
-            "/api/v1/chat?streaming=true",
+            "/api/v1/chat/stream",
             json=request_data
         )
         
@@ -306,7 +306,7 @@ class TestAPIStreamingEndpoint:
         }
         
         response = client.post(
-            "/api/v1/chat?streaming=false",
+            "/api/v1/chat",
             json=request_data
         )
         
