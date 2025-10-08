@@ -1,7 +1,7 @@
 {
     "name": "wiki-category-llmrag-frontend",
     "dockerComposeFile": "../../docker-compose.yml",
-    "service": "nextjs",
+    "service": "frontend",
     "workspaceFolder": "/app",
     "forwardPorts": [3000],
     "runArgs": ["--add-host=host.docker.internal:host-gateway"],
