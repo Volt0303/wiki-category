@@ -1,0 +1,15 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+      {
+        "label": "eslint: lint whole folder",
+        "type": "shell",
+        "command": "npx eslint . --ext .js,.ts,.tsx",
+        "problemMatcher": ["$eslint-stylish"],
+        "group": {
+          "kind": "build",
+          "isDefault": true
+        }
+      }
+    ]
+  }
