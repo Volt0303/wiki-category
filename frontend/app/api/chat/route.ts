@@ -1,10 +1,27 @@
 import { convertToModelMessages } from 'ai';
 import { ChatRequest, ChatMessage } from '@/lib/api/historyChatbotAPI.schemas';
+import { verifySession } from '@/lib/session';
 
 export const maxDuration = 30;
 
 export async function POST(req: Request) {
   try {
+    // セッション確認（認証チェック）
+    const session = await verifySession();
+    
+    if (!session) {
+      console.warn('Unauthorized chat request - no valid session');
+      return new Response(
+        JSON.stringify({ error: '認証が必要です。ログインしてください。' }), 
+        { 
+          status: 401,
+          headers: { 'Content-Type': 'application/json' }
+        }
+      );
+    }
+    
+    console.log(`Chat request from user: ${session.username}`);
+    
     const { messages } = await req.json();
     
     // メッセージ配列のバリデーション
@@ -50,7 +67,13 @@ export async function POST(req: Request) {
       'http://host.docker.internal:8080/api/v1/chat/stream',
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+          'Content-Type': 'application/json',
+          // ユーザー情報をFastAPIに渡す（オプション）
+          'X-User': session.username,
+          // 内部API通信用のAPI Key
+          'X-API-Key': process.env.INTERNAL_API_KEY || '',
+        },
         body: JSON.stringify(chatRequest),
         cache: 'no-store',
       }

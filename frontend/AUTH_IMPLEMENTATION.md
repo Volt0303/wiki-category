@@ -135,7 +135,39 @@ JWT トークンの生成と検証を担当します。
 - `/login` ページでは非表示
 - ログアウトボタンクリック時に `/api/auth/logout` を呼び出し
 
+### app/api/chat/route.ts
+
+チャット API エンドポイント（BFF）。
+
+- **セッション確認**: リクエスト時に `verifySession()` で認証チェック
+- **早期遮断**: 未認証リクエストは 401 エラーで即座にブロック
+- **FastAPI へのプロキシ**: 認証済みリクエストのみ FastAPI に転送
+- **ユーザー情報の伝達**: `X-User` ヘッダーでユーザー名を FastAPI に渡す
+
+この実装により、FastAPI は認証を気にせずビジネスロジックに集中できます。
+
 ## セキュリティについて
+
+### 多層防御アーキテクチャ
+
+このアプリケーションは、以下の多層防御を実装しています：
+
+**第 1 層: Middleware (`middleware.ts`)**
+
+- 全リクエストをインターセプト
+- 未認証ユーザーを `/login` にリダイレクト
+- 静的ファイルと認証 API は除外
+
+**第 2 層: BFF (`app/api/chat/route.ts`)**
+
+- チャット API へのリクエストで再度セッション確認
+- 未認証リクエストを FastAPI に送信しない
+- ユーザー情報をログに記録
+
+**第 3 層: FastAPI（オプション）**
+
+- 開発環境では認証不要
+- 本番環境では API Key などで内部通信を保護可能
 
 ### 実装されているセキュリティ対策
 
@@ -180,38 +212,137 @@ mv middleware.ts.bak middleware.ts
 
 ## FastAPI との連携
 
-この JWT 認証実装は、FastAPI との連携を想定して設計されています。
+この実装では、Next.js BFF が認証を担当し、FastAPI はビジネスロジックに集中します。
 
-### FastAPI 側での実装例
+### アーキテクチャ
 
-```python
-from jose import jwt
-import os
-
-SECRET_KEY = os.getenv("AUTH_SECRET")
-ALGORITHM = "HS256"
-
-def verify_token(token: str):
-    payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-    return payload
-
-@app.get("/api/protected")
-def protected_route(authorization: str = Header(...)):
-    token = authorization.replace("Bearer ", "")
-    user = verify_token(token)
-    return {"message": f"Hello {user['username']}"}
+```
+┌─────────────┐
+│ ブラウザ     │
+└─────────────┘
+      │ Cookie: session=<JWT>
+      ↓
+┌─────────────────────────────┐
+│ Next.js (middleware.ts)     │ ← 第1層: 認証チェック
+│ - セッション検証             │
+│ - 未認証は /login へ         │
+└─────────────────────────────┘
+      │
+      ↓
+┌─────────────────────────────┐
+│ Next.js BFF                 │ ← 第2層: 再確認
+│ (app/api/chat/route.ts)    │
+│ - verifySession()           │
+│ - ユーザー情報をログ記録     │
+└─────────────────────────────┘
+      │ Header: X-User: username
+      ↓
+┌─────────────────────────────┐
+│ FastAPI                     │ ← 認証不要
+│ - ビジネスロジック           │
+│ - RAG処理、DB操作           │
+└─────────────────────────────┘
 ```
 
-### Next.js 側から FastAPI へのリクエスト
+### FastAPI 側での実装（推奨）
+
+FastAPI は認証を実装せず、ユーザー情報を受け取るだけで OK です。
+
+```python
+from fastapi import FastAPI, Request, Header
+from typing import Optional
+import os
+
+app = FastAPI()
+
+# 開発環境フラグ（オプション）
+ENABLE_AUTH = os.getenv("ENABLE_AUTH", "false") == "true"
+
+@app.post("/api/v1/chat/stream")
+async def chat_stream(
+    request: Request,
+    x_user: Optional[str] = Header(None, alias="X-User")
+):
+    """
+    Next.js BFF から呼ばれるチャット API
+    認証は Next.js 側で完了しているため、ここでは不要
+    """
+    # ユーザー情報をログに記録（オプション）
+    username = x_user or "unknown"
+    print(f"Chat request from user: {username}")
+
+    # ビジネスロジックに集中
+    data = await request.json()
+    query = data.get("query")
+    history = data.get("history", [])
+
+    # RAG処理など
+    response = await process_chat(query, history)
+
+    return StreamingResponse(response, media_type="text/event-stream")
+```
+
+### 本番環境で内部通信を保護する場合（オプション）
+
+Next.js と FastAPI 間の通信を保護したい場合：
+
+**Next.js BFF 側:**
 
 ```typescript
-const token = cookies().get("session")?.value;
-
-const response = await fetch("http://fastapi-server/api/protected", {
+// app/api/chat/route.ts
+const response = await fetch("http://fastapi-server/api/v1/chat/stream", {
   headers: {
-    Authorization: `Bearer ${token}`,
+    "Content-Type": "application/json",
+    "X-User": session.username,
+    "X-API-Key": process.env.INTERNAL_API_KEY, // 追加
   },
+  body: JSON.stringify(chatRequest),
 });
+```
+
+**FastAPI 側:**
+
+```python
+from fastapi import HTTPException
+
+INTERNAL_API_KEY = os.getenv("INTERNAL_API_KEY")
+
+async def verify_internal_request(x_api_key: Optional[str] = Header(None, alias="X-API-Key")):
+    if ENABLE_AUTH:
+        if not x_api_key or x_api_key != INTERNAL_API_KEY:
+            raise HTTPException(status_code=401, detail="Unauthorized")
+    return True
+
+@app.post("/api/v1/chat/stream")
+async def chat_stream(
+    request: Request,
+    x_user: Optional[str] = Header(None, alias="X-User"),
+    verified: bool = Depends(verify_internal_request)
+):
+    # ...
+```
+
+### 開発環境での推奨設定
+
+開発時は FastAPI の認証を無効化して Swagger UI で自由にテストできます：
+
+```python
+# FastAPI: main.py
+ENABLE_AUTH = os.getenv("ENABLE_AUTH", "false") == "true"
+
+# 開発環境では Swagger UI を有効化
+app = FastAPI(
+    docs_url="/docs" if not ENABLE_AUTH else None,
+)
+```
+
+```.env (FastAPI)
+# 開発環境
+ENABLE_AUTH=false
+
+# 本番環境
+ENABLE_AUTH=true
+INTERNAL_API_KEY=your-secure-api-key-here
 ```
 
 ## トラブルシューティング
@@ -236,10 +367,41 @@ const response = await fetch("http://fastapi-server/api/protected", {
 
 この認証実装は以下の特徴を持っています：
 
+### 主な特徴
+
 - ✅ **シンプル**: 必要最小限の機能のみ
 - ✅ **学習効果が高い**: JWT 認証の仕組みを理解できる
+- ✅ **多層防御**: Middleware + BFF の二重チェック
+- ✅ **BFF パターン**: 認証を Next.js で完結、FastAPI はビジネスロジックに集中
 - ✅ **拡張可能**: FastAPI など他のバックエンドとも連携可能
 - ✅ **適切なセキュリティ**: ポートフォリオ用途としては十分
 - ✅ **環境変数で管理**: パスワード共有が簡単
+
+### セキュリティレベル
+
+**第 1 層: Middleware**
+
+- 未認証ユーザーを即座にブロック
+- 静的ファイルは適切に除外
+
+**第 2 層: BFF (app/api/chat/route.ts)**
+
+- API リクエストで再度セッション確認
+- 未認証リクエストを外部 API に送信しない
+- ユーザー情報をログに記録
+
+**第 3 層: FastAPI (オプション)**
+
+- 開発環境では認証不要（Swagger UI でテスト可能）
+- 本番環境では API Key で内部通信を保護可能
+
+### ユースケース
+
+この実装は以下の用途に最適です：
+
+1. ✅ **ポートフォリオ**: 特定の人に見せる一時的な認証
+2. ✅ **プロトタイプ**: 迅速な開発とイテレーション
+3. ✅ **学習**: JWT 認証と BFF パターンの理解
+4. ✅ **マイクロサービス**: フロントエンドとバックエンドの責任分離
 
 ポートフォリオを特定の人に見せる用途として、理想的なバランスの実装になっています。
