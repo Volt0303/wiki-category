@@ -26,10 +26,16 @@ export async function POST(req: Request) {
     };
 
     // 履歴とクエリを分離
-    const history: ChatMessage[] = modelMessages.slice(0, -1).map((m) => ({
+    const MAX_HISTORY_COUNT = parseInt(process.env.MAX_CHAT_HISTORY || '6', 10);
+    const allHistory: ChatMessage[] = modelMessages.slice(0, -1).map((m) => ({
       role: m.role,
       content: extractText(m.content)
     }));
+    
+    // 直近N件のみに制限
+    const history: ChatMessage[] = allHistory.length > MAX_HISTORY_COUNT 
+      ? allHistory.slice(-MAX_HISTORY_COUNT) 
+      : allHistory;
     
     const lastMessage = modelMessages[modelMessages.length - 1];
     const chatRequest: ChatRequest = {
