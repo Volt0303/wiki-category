@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { Header } from '@/components/Header';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -16,6 +17,7 @@ export default function RootLayout({
     <html lang="ja">
       <body className="antialiased">
         <TooltipProvider>
+          <Header />
           {children}
         </TooltipProvider>
       </body>
