@@ -38,15 +38,16 @@ jest.mock('@/components/ai-elements/response', () => ({
 }));
 
 describe('ChatPage', () => {
+  const mockSendMessage = jest.fn();
   const mockUseChat = {
     messages: [],
-    input: '',
-    handleInputChange: jest.fn(),
-    handleSubmit: jest.fn(),
-    isLoading: false,
+    sendMessage: mockSendMessage,
+    status: 'idle' as const,
+    error: undefined,
   };
 
   beforeEach(() => {
+    mockSendMessage.mockClear();
     (useChat as jest.Mock).mockReturnValue(mockUseChat);
   });
 
@@ -58,7 +59,7 @@ describe('ChatPage', () => {
     render(<ChatPage />);
 
     expect(screen.getByText('会話を始めましょう')).toBeInTheDocument();
-    expect(screen.getByText('日本の歴史に関する質問をしてください')).toBeInTheDocument();
+    expect(screen.getByText('世界の歴史に関する質問をしてください')).toBeInTheDocument();
   });
 
   it('入力フォームとボタンが表示される', () => {
@@ -75,8 +76,8 @@ describe('ChatPage', () => {
     (useChat as jest.Mock).mockReturnValue({
       ...mockUseChat,
       messages: [
-        { id: '1', role: 'user', content: '織田信長について教えて' },
-        { id: '2', role: 'assistant', content: '織田信長は戦国時代の武将です' },
+        { id: '1', role: 'user', parts: [{ type: 'text', text: '織田信長について教えて' }] },
+        { id: '2', role: 'assistant', parts: [{ type: 'text', text: '織田信長は戦国時代の武将です' }] },
       ],
     });
 
@@ -90,8 +91,8 @@ describe('ChatPage', () => {
     (useChat as jest.Mock).mockReturnValue({
       ...mockUseChat,
       messages: [
-        { id: '1', role: 'user', content: 'テスト質問' },
-        { id: '2', role: 'assistant', content: 'テスト回答' },
+        { id: '1', role: 'user', parts: [{ type: 'text', text: 'テスト質問' }] },
+        { id: '2', role: 'assistant', parts: [{ type: 'text', text: 'テスト回答' }] },
       ],
     });
 
@@ -108,7 +109,7 @@ describe('ChatPage', () => {
     (useChat as jest.Mock).mockReturnValue({
       ...mockUseChat,
       messages: [
-        { id: '1', role: 'assistant', content: 'マークダウンテキスト' },
+        { id: '1', role: 'assistant', parts: [{ type: 'text', text: 'マークダウンテキスト' }] },
       ],
     });
 
@@ -119,34 +120,30 @@ describe('ChatPage', () => {
   });
 
   it('入力が空の場合、送信ボタンが無効化される', () => {
-    (useChat as jest.Mock).mockReturnValue({
-      ...mockUseChat,
-      input: '',
-    });
-
     render(<ChatPage />);
 
+    const textarea = screen.getByPlaceholderText('メッセージを入力...');
     const button = screen.getByRole('button', { name: '' });
+    
+    expect(textarea).toHaveValue('');
     expect(button).toBeDisabled();
   });
 
-  it('入力がある場合、送信ボタンが有効化される', () => {
-    (useChat as jest.Mock).mockReturnValue({
-      ...mockUseChat,
-      input: 'テスト入力',
-    });
-
+  it('入力がある場合、送信ボタンが有効化される', async () => {
     render(<ChatPage />);
 
+    const textarea = screen.getByPlaceholderText('メッセージを入力...');
     const button = screen.getByRole('button', { name: '' });
+
+    await userEvent.type(textarea, 'テスト入力');
+
     expect(button).not.toBeDisabled();
   });
 
   it('ローディング中は送信ボタンが無効化される', () => {
     (useChat as jest.Mock).mockReturnValue({
       ...mockUseChat,
-      input: 'テスト',
-      isLoading: true,
+      status: 'submitted',
     });
 
     render(<ChatPage />);
@@ -158,7 +155,7 @@ describe('ChatPage', () => {
   it('ローディング中は入力欄が無効化される', () => {
     (useChat as jest.Mock).mockReturnValue({
       ...mockUseChat,
-      isLoading: true,
+      status: 'streaming',
     });
 
     render(<ChatPage />);
@@ -167,36 +164,31 @@ describe('ChatPage', () => {
     expect(textarea).toBeDisabled();
   });
 
-  it('フォーム送信時にhandleSubmitが呼ばれる', async () => {
-    const mockHandleSubmit = jest.fn((e) => e.preventDefault());
-    
-    (useChat as jest.Mock).mockReturnValue({
-      ...mockUseChat,
-      input: 'テスト入力',
-      handleSubmit: mockHandleSubmit,
-    });
-
+  it('フォーム送信時にsendMessageが呼ばれる', async () => {
     render(<ChatPage />);
 
+    const textarea = screen.getByPlaceholderText('メッセージを入力...');
     const button = screen.getByRole('button', { name: '' });
+
+    await userEvent.type(textarea, 'テスト入力');
     await userEvent.click(button);
 
-    expect(mockHandleSubmit).toHaveBeenCalled();
+    expect(mockSendMessage).toHaveBeenCalledWith({ text: 'テスト入力' });
   });
 
   it('ヘッダーに正しいタイトルが表示される', () => {
     render(<ChatPage />);
 
-    expect(screen.getByText('歴史チャットボット')).toBeInTheDocument();
-    expect(screen.getByText('日本史について質問してください')).toBeInTheDocument();
+    expect(screen.getByText('シンプルな世界史チャットボット')).toBeInTheDocument();
+    expect(screen.getByText('世界史に関する質問をしてください')).toBeInTheDocument();
   });
 
-  it('useChatが正しいAPIエンドポイントで初期化される', () => {
+  it('useChatがtransportで初期化される', () => {
     render(<ChatPage />);
 
-    expect(useChat).toHaveBeenCalledWith({
-      api: '/api/chat',
-    });
+    expect(useChat).toHaveBeenCalled();
+    const callArg = (useChat as jest.Mock).mock.calls[0][0];
+    expect(callArg).toHaveProperty('transport');
   });
 });
 
