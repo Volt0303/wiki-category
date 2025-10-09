@@ -197,12 +197,6 @@ export default function ChatPage() {
 
   return (
     <div className="flex h-screen flex-col max-w-4xl mx-auto">
-      {/* ヘッダー */}
-      <div className="border-b p-4">
-        <h1 className="text-xl font-semibold">シンプルな世界史チャットボット</h1>
-        <p className="text-sm text-muted-foreground">世界史に関する質問をしてください</p>
-      </div>
-
       {/* メッセージ表示エリア */}
       <Conversation className="flex-1">
         <ConversationContent>
