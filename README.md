@@ -17,7 +17,7 @@ While this implementation focuses on the history category, **the system architec
 ## 📸 Demo
 
 <p align="center">
-  <img src="./docs/images/history_chatbot_sample.png" alt="History Chatbot Interface" width="800">
+  <img src="./docs/images/history_chatbot_sample.png" alt="History Chatbot Interface" width="600">
 </p>
 
 <p align="center">
