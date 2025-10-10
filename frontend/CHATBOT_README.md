@@ -324,3 +324,7 @@ All implementation is complete. Start with `npm run dev` and try it out!
 4. Markdown is rendered in real-time
 5. Conversation history is automatically managed
 6. Only recent messages are sent to external API (configurable)
+
+## License
+
+MIT License
