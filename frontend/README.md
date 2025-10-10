@@ -1,5 +1,13 @@
 # History Chatbot - Implementation Complete
 
+> **📚 Additional Documentation**
+>
+> This README provides a general overview of the chatbot application. For detailed information on specific topics, please refer to:
+>
+> - **[AUTH_IMPLEMENTATION.md](./AUTH_IMPLEMENTATION.md)** - Comprehensive authentication system documentation (JWT, session management, security architecture, FastAPI integration)
+> - **[BFF_AUTH_SETUP.md](./BFF_AUTH_SETUP.md)** - Step-by-step authentication setup guide (environment configuration, troubleshooting, security best practices)
+> - **[TEST_SUMMARY.md](./TEST_SUMMARY.md)** - Detailed test documentation (test cases, coverage reports, testing strategies)
+
 ## 📋 Implementation Overview
 
 ### ✅ Completed Features
