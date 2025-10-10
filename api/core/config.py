@@ -64,6 +64,16 @@ class Settings(BaseSettings):
         default_factory=lambda: int(Path.cwd().name == "app" and "8000" or "8080")
     )
     
+    # API認証設定
+    enable_auth: bool = Field(
+        default=False, 
+        description="API認証の有効化フラグ（開発: false, 本番: true）"
+    )
+    internal_api_key: Optional[str] = Field(
+        default=None, 
+        description="内部API認証キー"
+    )
+    
     # クラウドロギング設定（オプション）
     cloud_provider: Optional[str] = None
     custom_log_path: Optional[str] = None
