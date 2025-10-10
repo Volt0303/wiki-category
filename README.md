@@ -14,7 +14,7 @@ This project was created as a personal usage and learning experience for LLM + R
 
 While this implementation focuses on the history category, **the system architecture is flexible and can be adapted to other categories in different languages** (including English) by modifying the filter configuration.
 
-## 📸 Demo
+## UI Image
 
 <p align="center">
   <img src="./docs/images/history_chatbot_sample.png" alt="History Chatbot Interface" width="600">
