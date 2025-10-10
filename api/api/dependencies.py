@@ -6,6 +6,7 @@ Dependency injection configuration for FastAPI
 from functools import lru_cache
 from typing import Dict, Any
 import logging
+from fastapi import Header, HTTPException, status, Depends
 from core.config import Settings, get_settings
 from core.exceptions import ConfigurationError
 from services.template_service import TemplateService
@@ -16,6 +17,53 @@ from services.chatbot_service import ChatbotService
 from database.connection import AsyncVectorDBService
 
 logger = logging.getLogger(__name__)
+
+
+# API認証用の依存関数
+async def verify_api_key(
+    x_api_key: str = Header(None, alias="X-API-Key"),
+    settings: Settings = Depends(get_settings)
+) -> None:
+    """
+    X-API-Keyヘッダーを検証
+    
+    Args:
+        x_api_key: リクエストヘッダーのX-API-Key
+        settings: アプリケーション設定
+        
+    Raises:
+        HTTPException: 認証が有効で、キーが無効または存在しない場合
+    """
+    # 認証が無効の場合はスキップ
+    if not settings.enable_auth:
+        logger.debug("🔓 API authentication is disabled (ENABLE_AUTH=false)")
+        return
+    
+    # 認証が有効な場合
+    logger.debug("🔐 API authentication is enabled (ENABLE_AUTH=true)")
+    
+    if not x_api_key or x_api_key.strip() == "":
+        logger.warning("⚠️  X-API-Key header is missing or empty")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={
+                "error": "Unauthorized",
+                "message": "X-API-Key header is required"
+            }
+        )
+    
+    if x_api_key != settings.internal_api_key:
+        logger.warning(f"⚠️  Invalid API key provided")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "error": "Forbidden",
+                "message": "Invalid API key"
+            }
+        )
+    
+    logger.debug("✅ API key validation passed")
+
 
 # サービスインスタンスのキャッシュ
 _template_service: TemplateService = None

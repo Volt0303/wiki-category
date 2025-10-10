@@ -21,7 +21,7 @@ from models.response import (
 )
 from core.config import Settings, get_settings
 from core.exceptions import ChatbotError, ConfigurationError
-from api.dependencies import get_chatbot_service_dependency
+from api.dependencies import get_chatbot_service_dependency, verify_api_key
 from services.chatbot_service import ChatbotService
 
 # リクエストIDの管理
@@ -156,7 +156,7 @@ async def _generate_sse_stream(
         yield f"data: {json.dumps(error_data, ensure_ascii=False)}\n\n"
 
 
-@router.post("/chat", response_model=ChatResponse)
+@router.post("/chat", response_model=ChatResponse, dependencies=[Depends(verify_api_key)])
 async def chat_endpoint(
     request: ChatRequest,
     http_request: Request = None,
@@ -252,6 +252,7 @@ async def chat_endpoint(
 @router.post(
     "/chat/stream",
     response_class=StreamingResponse,
+    dependencies=[Depends(verify_api_key)],
     responses={
         200: {
             "description": "Server-Sent Events (SSE) ストリーム。OpenAI互換形式のチャンクを返します。",
@@ -378,7 +379,7 @@ async def service_info_endpoint(
         )
 
 
-@router.post("/cache/clear")
+@router.post("/cache/clear", dependencies=[Depends(verify_api_key)])
 async def clear_cache_endpoint(
     chatbot_service: ChatbotService = Depends(get_chatbot_service_dependency)
 ) -> Dict[str, str]:
