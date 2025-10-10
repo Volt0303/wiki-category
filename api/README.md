@@ -11,6 +11,8 @@ This API generates answers to users' history-related questions using RAG (Retrie
 - **Query Enhancement**: Expand user questions with related keywords using LLM
 - **Vector Search**: High-speed similarity search using PostgreSQL + pgvector
 - **RAG Answer Generation**: Generate answers by combining search results and queries with LLM
+- **Streaming Support**: Real-time response streaming with OpenAI-compatible SSE format
+- **API Authentication**: Optional X-API-Key header authentication for production environments
 - **Conversation History Support**: Context understanding considering previous conversations
 - **Environment-specific Logging**: Log output according to development/production environments
 
@@ -49,18 +51,32 @@ VECTOR_DB_PORT=5432
 VECTOR_DB_NAME=vector_db
 VECTOR_DB_USER=postgres
 VECTOR_DB_PASSWORD=your_password
-VECTOR_DB_TABLE=langchain_pg_embedding
+VECTOR_DB_TABLE=embeddings
 
 # OpenAI API
 OPENAI_API_KEY=sk-your_api_key_here
 
-# Model settings
-ENHANCEMENT_MODEL=gpt-5-mini
-RAG_MODEL=gpt-5-mini
+# Query Enhancement Settings
+ENHANCEMENT_MODEL=gpt-4o-mini
+ENHANCEMENT_TEMPERATURE=0.1
 
-# Search settings
+# RAG Model Settings
+RAG_MODEL=gpt-4o-mini
+RAG_TEMPERATURE=0.3
+RAG_MAX_TOKENS=2000
+
+# Vector Search Settings
 VECTOR_SEARCH_LIMIT=5
 VECTOR_SEARCH_THRESHOLD=0.4
+
+# Logging Settings
+ENVIRONMENT=development
+LOG_LEVEL=INFO
+LOG_DESTINATION=local_file
+
+# API Authentication (optional, for production)
+ENABLE_AUTH=false
+INTERNAL_API_KEY=your-secret-api-key-here
 ```
 
 ### 3. Database Preparation
@@ -94,6 +110,40 @@ curl -X POST "http://localhost:8080/api/v1/chat" \
   }'
 ```
 
+### Chat with Authentication (Production)
+
+```bash
+curl -X POST "http://localhost:8080/api/v1/chat" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: your-secret-api-key" \
+  -d '{
+    "query": "Tell me about Oda Nobunaga",
+    "template_name": "default"
+  }'
+```
+
+### Streaming Chat
+
+```bash
+curl -X POST "http://localhost:8080/api/v1/chat/stream" \
+  -H "Content-Type: application/json" \
+  -H "Accept: text/event-stream" \
+  -d '{
+    "query": "Tell me about Oda Nobunaga",
+    "template_name": "default"
+  }'
+```
+
+The streaming endpoint returns Server-Sent Events (SSE) in OpenAI-compatible format:
+
+```json
+data: {"id":"chatcmpl-abc123","object":"chat.completion.chunk","created":1234567890,"model":"gpt-4o-mini","choices":[{"index":0,"delta":{"content":"織田信長"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-abc123","object":"chat.completion.chunk","created":1234567890,"model":"gpt-4o-mini","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+
+data: [DONE]
+```
+
 ### Chat with History
 
 ```bash
@@ -121,14 +171,48 @@ curl -X POST "http://localhost:8080/api/v1/chat" \
 curl "http://localhost:8080/api/v1/health"
 ```
 
+### Service Info
+
+```bash
+curl "http://localhost:8080/api/v1/info"
+```
+
+### Clear Cache (Admin)
+
+```bash
+curl -X POST "http://localhost:8080/api/v1/cache/clear" \
+  -H "X-API-Key: your-secret-api-key"
+```
+
 ## API Endpoints
 
-- `POST /api/v1/chat` - Chat with the bot
-- `GET /api/v1/health` - Health check
+- `POST /api/v1/chat` - Chat with the bot (returns complete response)
+- `POST /api/v1/chat/stream` - Chat with the bot (streaming response via SSE)
+- `GET /api/v1/health` - Health check with database connectivity verification
 - `GET /api/v1/info` - Service information
-- `POST /api/v1/cache/clear` - Clear cache (admin)
+- `POST /api/v1/cache/clear` - Clear cache (requires authentication)
+- `GET /` - Root endpoint with service overview
+- `GET /health` - Simple health check
 - `GET /docs` - Swagger UI
 - `GET /openapi.json` - OpenAPI specification
+
+### Authentication
+
+API authentication can be enabled/disabled via the `ENABLE_AUTH` environment variable:
+
+- **Development** (`ENABLE_AUTH=false`): No authentication required
+- **Production** (`ENABLE_AUTH=true`): Requires `X-API-Key` header with valid API key
+
+Protected endpoints when authentication is enabled:
+- `POST /api/v1/chat`
+- `POST /api/v1/chat/stream`
+- `POST /api/v1/cache/clear`
+
+Public endpoints (no authentication required):
+- `GET /api/v1/health`
+- `GET /api/v1/info`
+- `GET /health`
+- `GET /`
 
 ## Development
 
@@ -171,7 +255,13 @@ gcloud run deploy history-chatbot \
 ```bash
 ENVIRONMENT=production
 LOG_DESTINATION=stdout
-CLOUD_PROVIDER=gcp
+ENABLE_AUTH=true
+INTERNAL_API_KEY=your-secure-production-key
+
+# Additional production settings
+RAG_MODEL=gpt-4o-mini
+ENHANCEMENT_MODEL=gpt-4o-mini
+LOG_LEVEL=INFO
 ```
 
 ## Frontend Integration
@@ -211,15 +301,23 @@ module.exports = {
 ### Model Settings
 
 - `ENHANCEMENT_MODEL`: Query enhancement model (default: gpt-4o-mini)
-- `RAG_MODEL`: Answer generation model (default: gpt-4o-mini)
 - `ENHANCEMENT_TEMPERATURE`: Query enhancement temperature (default: 0.1)
+- `RAG_MODEL`: Answer generation model (default: gpt-4o-mini)
 - `RAG_TEMPERATURE`: Answer generation temperature (default: 0.3)
+- `RAG_MAX_TOKENS`: Maximum tokens for RAG response (default: 2000)
+
+### Authentication Settings
+
+- `ENABLE_AUTH`: Enable API authentication (default: false)
+  - Set to `false` for development (no authentication)
+  - Set to `true` for production (requires X-API-Key header)
+- `INTERNAL_API_KEY`: Secret API key for authentication (required when `ENABLE_AUTH=true`)
 
 ### Logging Settings
 
 - `ENVIRONMENT`: Environment (development/staging/production)
-- `LOG_LEVEL`: Log level (DEBUG/INFO/WARNING/ERROR)
-- `LOG_DESTINATION`: Log destination (local_file/stdout/syslog/cloud_logging)
+- `LOG_LEVEL`: Log level (DEBUG/INFO/WARNING/ERROR, default: INFO)
+- `LOG_DESTINATION`: Log destination (local_file/stdout/syslog/cloud_logging, default: local_file)
 
 ### Processing Flow
 
@@ -227,6 +325,47 @@ module.exports = {
 2. **Embedding Generation**: Convert enhanced query to vectors
 3. **Vector Search**: Search similar documents in PostgreSQL
 4. **RAG Answer Generation**: Generate answers by combining search results and queries
+   - Non-streaming mode: Returns complete response at once
+   - Streaming mode: Returns response chunks in real-time via SSE
+
+## Response Formats
+
+### Non-Streaming Response (`/api/v1/chat`)
+
+```json
+{
+  "answer": "織田信長（1534年-1582年）は...",
+  "search_results": [
+    {
+      "document": "織田信長は戦国時代の武将...",
+      "title": "織田信長",
+      "url": "https://ja.wikipedia.org/wiki/織田信長",
+      "similarity": 0.85
+    }
+  ],
+  "metadata": {
+    "query": "Tell me about Oda Nobunaga",
+    "enhanced_query": "織田信長 戦国時代 天下統一",
+    "model": "gpt-4o-mini",
+    "search_count": 5,
+    "timestamp": "2025-10-10T12:34:56.789Z"
+  }
+}
+```
+
+### Streaming Response (`/api/v1/chat/stream`)
+
+Server-Sent Events (SSE) format compatible with OpenAI API:
+
+```
+data: {"id":"chatcmpl-abc123","object":"chat.completion.chunk","created":1234567890,"model":"gpt-4o-mini","choices":[{"index":0,"delta":{"content":"織田"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-abc123","object":"chat.completion.chunk","created":1234567890,"model":"gpt-4o-mini","choices":[{"index":0,"delta":{"content":"信長"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-abc123","object":"chat.completion.chunk","created":1234567890,"model":"gpt-4o-mini","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+
+data: [DONE]
+```
 
 ## License
 
