@@ -16,9 +16,13 @@ While this implementation focuses on the history category, **the system architec
 
 ## 📸 Demo
 
-![History Chatbot Interface](./docs/images/history_chatbot_sample.png)
+<p align="center">
+  <img src="./docs/images/history_chatbot_sample.png" alt="History Chatbot Interface" width="800">
+</p>
 
-*Screenshot of the history chatbot in action - providing detailed answers about ancient Scythian people with Wikipedia source references*
+<p align="center">
+  <em>Screenshot of the history chatbot in action - providing detailed answers about ancient Scythian people with Wikipedia source references</em>
+</p>
 
 ## 📁 Project Structure
 
