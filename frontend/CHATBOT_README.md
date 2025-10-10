@@ -1,178 +1,326 @@
-# 歴史チャットボット - 実装完了
+# History Chatbot - Implementation Complete
 
-## 📋 実装内容
+## 📋 Implementation Overview
 
-### ✅ 完了した実装
+### ✅ Completed Features
 
-1. **BFF 層 (`/app/api/chat/route.ts`)**
+1. **BFF Layer (`/app/api/chat/route.ts`)**
 
-   - OpenAI 互換 API への接続処理
-   - `messages` → `ChatRequest` 形式への変換
-   - ストリーミングレスポンスの中継
-   - エラーハンドリング
+   - OpenAI-compatible API connection handling
+   - `messages` → `ChatRequest` format conversion
+   - Streaming response relay
+   - Session authentication verification
+   - Error handling
+   - Chat history limit control (configurable via `MAX_CHAT_HISTORY`)
 
-2. **UI 層 (`/app/page.tsx`)**
+2. **UI Layer (`/app/page.tsx`)**
 
-   - `useChat()` によるステート管理
-   - `Conversation` + `Message` コンポーネントでメッセージ表示
-   - `Response` コンポーネントでマークダウンのストリーミング表示
-   - shadcn/ui の `Textarea` + `Button` で入力フォーム
-   - Enter キー送信、Shift+Enter 改行対応
+   - State management with `useChat()` hook
+   - Custom OpenAI SSE Transport implementation
+   - Message display with `Conversation` + `Message` components
+   - Streaming markdown rendering with `Response` component
+   - Input form with shadcn/ui `Textarea` + `Button`
+   - Enter key to send, Shift+Enter for line breaks
 
-3. **レイアウト (`/app/layout.tsx`)**
-   - `TooltipProvider` 追加
-   - メタデータ設定
+3. **Authentication System**
 
-## 🚀 起動方法
+   - JWT-based session authentication
+   - Login page (`/app/login/page.tsx`)
+   - Logout functionality in header
+   - Middleware-based route protection (`middleware.ts`)
+   - Multi-account support via environment variables
 
-### 1. 開発サーバー起動
+4. **Layout (`/app/layout.tsx`)**
+   - `TooltipProvider` integration
+   - Header component with logout button
+   - Metadata configuration
+
+## 🚀 Getting Started
+
+### 1. Environment Setup
+
+Create a `.env.local` file based on `env.local.example`:
+
+```bash
+cp env.local.example .env.local
+```
+
+Edit `.env.local` and configure the following variables:
+
+```bash
+# Maximum chat history count to send to external API
+MAX_CHAT_HISTORY=6
+
+# ===== Authentication Settings =====
+
+# JWT secret key for session signing (32+ characters recommended)
+AUTH_SECRET=your-super-secret-key-at-least-32-characters-long-please-change-this
+
+# Authentication accounts (JSON array format)
+AUTH_ACCOUNTS='[{"username":"admin","password":"password123"},{"username":"guest","password":"guestpass456"}]'
+
+# ===== Internal API Communication =====
+
+# API Key for Next.js → FastAPI internal communication
+INTERNAL_API_KEY=nextjs-to-fastapi-internal-communication-key-please-change-this
+```
+
+### 2. Start Development Server
 
 ```bash
 npm run dev
 ```
 
-ブラウザで http://localhost:3000 にアクセス
+Access http://localhost:3000 in your browser
 
-### 2. 外部 API の確認
+### 3. External API Requirements
 
-以下のエンドポイントが稼働している必要があります:
+The following endpoint must be running:
 
 - `http://host.docker.internal:8080/api/v1/chat/stream`
 
-レスポンス形式（OpenAI 互換 SSE）:
+Response format (OpenAI-compatible SSE):
 
 ```
-data: {"choices":[{"delta":{"content":"テキスト"}}]}
+data: {"id":"msg_123","choices":[{"delta":{"content":"text"}}]}
+data: {"id":"msg_123","choices":[{"delta":{},"finish_reason":"stop"}]}
 data: [DONE]
 ```
 
-## 📁 ファイル構成
+## 📁 File Structure
 
 ```
 /app
 ├── api/
+│   ├── auth/
+│   │   ├── login/route.ts        # Login API endpoint
+│   │   └── logout/route.ts       # Logout API endpoint
 │   └── chat/
-│       └── route.ts          # BFF層（約65行）
-├── page.tsx                   # チャット画面UI（約98行）
-├── layout.tsx                 # レイアウト設定
-└── globals.css               # グローバルスタイル
+│       └── route.ts               # BFF layer (~103 lines)
+├── login/
+│   └── page.tsx                   # Login page UI
+├── page.tsx                       # Chat UI (~305 lines)
+├── layout.tsx                     # Root layout with header
+└── globals.css                    # Global styles
 
 /components
-├── ai-elements/              # AI Elements コンポーネント
+├── Header.tsx                     # Header with logout button
+├── ai-elements/                   # AI Elements components
 │   ├── conversation.tsx
 │   ├── message.tsx
-│   └── response.tsx
-└── ui/                       # shadcn/ui コンポーネント
+│   ├── response.tsx
+│   └── loader.tsx
+└── ui/                            # shadcn/ui components
     ├── textarea.tsx
     ├── button.tsx
+    ├── card.tsx
+    ├── input.tsx
+    ├── label.tsx
     └── tooltip.tsx
 
-/lib/api
-├── historyChatbotAPI.schemas.ts  # 型定義（orval自動生成）
-└── fetcher.ts
+/lib
+├── auth.ts                        # Authentication logic
+├── session.ts                     # JWT session management
+└── api/
+    ├── historyChatbotAPI.schemas.ts  # Type definitions (orval auto-generated)
+    └── fetcher.ts
+
+/middleware.ts                     # Route protection middleware
 ```
 
-## 🔧 技術スタック
+## 🔧 Tech Stack
 
-| 項目              | 技術                                   |
+| Category          | Technology                             |
 | ----------------- | -------------------------------------- |
-| フレームワーク    | Next.js 15 (App Router)                |
-| AI SDK            | @ai-sdk/react, @ai-sdk/openai          |
-| UI コンポーネント | ai-elements + shadcn/ui                |
-| マークダウン      | streamdown (Response 経由)             |
-| 型定義            | orval 自動生成                         |
-| スタイリング      | Tailwind CSS + @tailwindcss/typography |
+| Framework         | Next.js 15 (App Router)                |
+| AI SDK            | @ai-sdk/react (v2), @ai-sdk/openai, ai |
+| Authentication    | jose (JWT)                             |
+| UI Components     | ai-elements + shadcn/ui                |
+| Markdown Renderer | streamdown (via Response)              |
+| Type Generation   | orval (auto-generated from OpenAPI)    |
+| Styling           | Tailwind CSS + @tailwindcss/typography |
+| Testing           | Jest + React Testing Library           |
 
-## 🎯 主要機能
+## 🎯 Key Features
 
-- ✅ リアルタイムストリーミング表示
-- ✅ マークダウンレンダリング（見出し、リスト、太字等）
-- ✅ 会話履歴の自動管理
-- ✅ Enter キーで送信（Shift+Enter で改行）
-- ✅ 送信中は入力無効化
-- ✅ 空メッセージは送信不可
-- ✅ 自動スクロール
-- ✅ レスポンシブデザイン
+- ✅ Real-time streaming display
+- ✅ Markdown rendering (headings, lists, bold, etc.)
+- ✅ Automatic conversation history management
+- ✅ JWT-based session authentication
+- ✅ Login/logout functionality
+- ✅ Middleware-based route protection
+- ✅ Chat history limit (configurable, default: 6 messages)
+- ✅ Enter to send (Shift+Enter for line breaks)
+- ✅ Disable input during submission
+- ✅ Prevent empty message submission
+- ✅ Auto-scroll
+- ✅ Responsive design
+- ✅ Custom OpenAI SSE Transport for streaming
 
-## 📊 API リクエスト/レスポンス形式
+## 📊 API Request/Response Format
 
-### リクエスト（フロント → BFF）
+### Request (Frontend → BFF)
 
 ```json
 {
   "messages": [
-    { "role": "user", "content": "織田信長について教えて" },
-    { "role": "assistant", "content": "織田信長は..." },
-    { "role": "user", "content": "彼の政治手法は？" }
+    {
+      "role": "user",
+      "parts": [{ "type": "text", "text": "Tell me about Oda Nobunaga" }]
+    },
+    {
+      "role": "assistant",
+      "parts": [{ "type": "text", "text": "Oda Nobunaga was..." }]
+    },
+    {
+      "role": "user",
+      "parts": [{ "type": "text", "text": "What about his politics?" }]
+    }
   ]
 }
 ```
 
-### リクエスト（BFF → 外部 API）
+### Request (BFF → External API)
 
 ```json
 {
-  "query": "彼の政治手法は？",
+  "query": "What about his politics?",
   "history": [
-    { "role": "user", "content": "織田信長について教えて" },
-    { "role": "assistant", "content": "織田信長は..." }
+    { "role": "user", "content": "Tell me about Oda Nobunaga" },
+    { "role": "assistant", "content": "Oda Nobunaga was..." }
   ]
 }
 ```
 
-### レスポンス（外部 API → BFF）
+**Note**: Only the most recent `MAX_CHAT_HISTORY` (default: 6) messages are sent to the external API.
+
+### Response (External API → BFF)
 
 ```
-data: {"choices":[{"delta":{"content":"織田"}}]}
-data: {"choices":[{"delta":{"content":"信長"}}]}
-data: {"choices":[{"delta":{},"finish_reason":"stop"}]}
+data: {"id":"msg_123","choices":[{"delta":{"content":"Oda"}}]}
+data: {"id":"msg_123","choices":[{"delta":{"content":" Nobunaga"}}]}
+data: {"id":"msg_123","choices":[{"delta":{},"finish_reason":"stop"}]}
 data: [DONE]
 ```
 
-## 🧪 テスト
-
-テストファイルの雛形は以下のパスに作成可能:
+## 🔐 Security Architecture
 
 ```
-__tests__/
-├── api/chat/route.test.ts
-└── app/page.test.tsx
+┌─────────────┐
+│  Browser    │
+└─────────────┘
+      │ Cookie: session=<JWT>
+      ↓
+┌─────────────────────────────┐
+│ Layer 1: Middleware         │
+│ (middleware.ts)             │
+│ - Session verification      │
+│ - Redirect to /login        │
+└─────────────────────────────┘
+      │ Authenticated
+      ↓
+┌─────────────────────────────┐
+│ Layer 2: BFF                │
+│ (app/api/chat/route.ts)     │
+│ - verifySession() recheck   │
+│ - Return 401 if unauthorized│
+│ - Log user information      │
+└─────────────────────────────┘
+      │ Header: X-API-Key: xxx
+      │ Header: X-User: username
+      ↓
+┌─────────────────────────────┐
+│ FastAPI                     │
+│ - Verify X-API-Key          │
+│ - Skip verification in dev  │
+│ - Execute business logic    │
+└─────────────────────────────┘
 ```
 
-実行:
+## 🧪 Testing
+
+### Run All Tests
 
 ```bash
 npm test
 ```
 
-## ⚠️ 注意事項
+### Test Coverage
 
-1. **外部 API エンドポイント**
+```bash
+npm run test:coverage
+```
 
-   - 現在は `/api/v1/chat/stream` を使用
-   - もし `?streaming=true` パラメータ形式の場合は `route.ts` の 36 行目を修正:
+### Watch Mode
+
+```bash
+npm run test:watch
+```
+
+**Test Results**: 18/18 tests passing ✅
+
+- UI Component tests: 12/12 ✅
+- API Validation tests: 3/3 ✅
+- API History limit tests: 3/3 ✅
+
+See `TEST_SUMMARY.md` for detailed test information.
+
+## ⚠️ Important Notes
+
+1. **External API Endpoint**
+
+   - Currently uses `/api/v1/chat/stream`
+   - Must return OpenAI-compatible SSE format with message IDs
+   - If your API uses `?streaming=true` parameter, modify line 67 in `route.ts`:
 
    ```typescript
    "http://host.docker.internal:8080/api/v1/chat?streaming=true";
    ```
 
-2. **アバター画像**
+2. **Authentication**
 
-   - 現在はフォールバック表示（イニシャル）
-   - カスタム画像を使う場合は `/public` に配置して `page.tsx` の `src` 属性を更新
+   - Passwords are stored in plain text in environment variables
+   - Suitable for portfolio/demo purposes
+   - For production use, implement proper password hashing
 
-3. **エラーハンドリング**
-   - 外部 API 障害時は 500 エラーを返す
-   - ユーザーにはエラーメッセージが表示される（`useChat` の自動処理）
+3. **Avatar Images**
 
-## 🔄 今後の拡張可能性
+   - Currently using fallback display (initials)
+   - To use custom images, place them in `/public` and update the `src` attribute in `page.tsx`
 
-- 📎 ファイル添付機能（`PromptInput` 使用）
-- 🎤 音声入力（`PromptInputSpeechButton` 使用）
-- 🔖 会話の保存・読み込み（Zustand 使用）
-- 📚 ソース情報の表示（`Sources` コンポーネント使用）
-- 🌙 ダークモード切り替え
+4. **Error Handling**
+   - External API failures return 500 error
+   - Error messages are displayed to users (handled automatically by `useChat`)
+   - Unauthenticated requests return 401 error and redirect to login
 
-## ✨ 完成！
+## 🔄 Future Enhancement Possibilities
 
-すべての実装が完了しました。`npm run dev` で起動してお試しください！
+- 📎 File attachment feature (using `PromptInput`)
+- 🎤 Voice input (using `PromptInputSpeechButton`)
+- 🔖 Save/load conversations (using Zustand)
+- 📚 Display source information (using `Sources` component)
+- 🌙 Dark mode toggle
+- 🔒 Password hashing and database storage
+- 📊 User analytics and logging
+- 🌐 Multi-language support
+
+## ✨ Complete!
+
+All implementation is complete. Start with `npm run dev` and try it out!
+
+**Authentication Flow:**
+
+1. Access http://localhost:3000
+2. Automatically redirected to `/login`
+3. Login with credentials from `.env.local`
+4. Chat interface loads
+5. Logout button appears in header
+
+**Chat Flow:**
+
+1. Enter your question about world history
+2. Press Enter to send (Shift+Enter for line breaks)
+3. AI responds with streaming output
+4. Markdown is rendered in real-time
+5. Conversation history is automatically managed
+6. Only recent messages are sent to external API (configurable)

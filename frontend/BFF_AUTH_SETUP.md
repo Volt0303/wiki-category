@@ -1,140 +1,150 @@
-# BFF 認証セットアップガイド
+# BFF Authentication Setup Guide
 
-## 完了した実装
+## Implementation Complete
 
-Next.js BFF での認証機能が完了しました！
+Next.js BFF authentication functionality is now fully implemented!
 
-### 実装内容
+### What's Implemented
 
-1. ✅ **セッション認証**: `app/api/chat/route.ts` で `verifySession()` による認証チェック
-2. ✅ **API Key 送信**: FastAPI への内部通信で `X-API-Key` ヘッダーを送信
-3. ✅ **環境変数設定**: `INTERNAL_API_KEY` の追加
+1. ✅ **Session Authentication**: Authentication check via `verifySession()` in `app/api/chat/route.ts`
+2. ✅ **API Key Transmission**: Sends `X-API-Key` header for internal communication to FastAPI
+3. ✅ **Environment Configuration**: Added `INTERNAL_API_KEY` environment variable
+4. ✅ **JWT-based Sessions**: Secure session management with jose library
+5. ✅ **Multi-layer Defense**: Middleware + BFF dual authentication checks
 
 ---
 
-## セットアップ手順
+## Setup Instructions
 
-### 1. 環境変数ファイルの作成
+### 1. Create Environment File
 
-`.env.local` ファイルを作成し、以下の内容を設定してください：
+Create a `.env.local` file based on the example:
 
 ```bash
-# .env.local をコピーして作成
+# Copy the example file
 cp env.local.example .env.local
 ```
 
-### 2. 環境変数の設定
+### 2. Configure Environment Variables
 
-`.env.local` を編集し、以下の値を設定してください：
+Edit `.env.local` and set the following values:
 
 ```bash
-# 送信に使う直近の会話履歴の数
+# Maximum chat history count to send to external API
 MAX_CHAT_HISTORY=6
 
-# ===== 認証設定 =====
+# ===== Authentication Settings =====
 
-# JWTトークンの署名に使用する秘密鍵（32文字以上を推奨）
-# ⚠️ 必ず変更してください
+# JWT secret key for session signing (32+ characters recommended)
+# ⚠️ MUST be changed in production
 AUTH_SECRET=your-super-secret-key-at-least-32-characters-long-please-change-this
 
-# 認証アカウント（JSON配列形式）
-# ⚠️ ユーザー名とパスワードを設定してください
+# Authentication accounts (JSON array format)
+# ⚠️ Configure your username and password
 AUTH_ACCOUNTS='[{"username":"admin","password":"password123"},{"username":"guest","password":"guestpass456"}]'
 
-# ===== 内部API通信設定 =====
+# ===== Internal API Communication =====
 
-# Next.js → FastAPI 内部通信用API Key
-# ⚠️ AUTH_SECRETとは別の値を設定してください
+# API Key for Next.js → FastAPI internal communication
+# ⚠️ Use a different value from AUTH_SECRET
 INTERNAL_API_KEY=nextjs-to-fastapi-internal-communication-key-please-change-this
 ```
 
-### 3. セキュアなキーの生成
+### 3. Generate Secure Keys
 
-本番環境では、以下のコマンドでランダムなキーを生成することを推奨します：
+For production environments, generate random keys using the following commands:
 
 ```bash
-# AUTH_SECRET用（32文字以上）
+# For AUTH_SECRET (32+ characters)
 openssl rand -base64 32
 
-# INTERNAL_API_KEY用
+# For INTERNAL_API_KEY
 openssl rand -base64 24
 
-# または
+# Or use hex format
 openssl rand -hex 16
 ```
 
-生成したキーを `.env.local` に設定してください。
+Set the generated keys in your `.env.local` file.
 
-### 4. 開発サーバーの起動
+### 4. Start Development Server
 
 ```bash
 npm run dev
 ```
 
-### 5. 動作確認
+### 5. Verify Functionality
 
-1. ブラウザで http://localhost:3000 にアクセス
-2. 自動的に `/login` にリダイレクトされることを確認
-3. `.env.local` で設定したユーザー名とパスワードでログイン
-4. チャット画面が表示されることを確認
-5. ヘッダーにログアウトボタンが表示されることを確認
+1. Open http://localhost:3000 in browser
+2. Confirm automatic redirect to `/login`
+3. Login with credentials from `.env.local`
+4. Confirm chat interface loads
+5. Verify logout button appears in header
+6. Test logout functionality
 
 ---
 
-## セキュリティアーキテクチャ
+## Security Architecture
 
 ```
 ┌─────────────┐
-│ ブラウザ     │
+│  Browser    │
 └─────────────┘
       │ Cookie: session=<JWT>
       ↓
 ┌─────────────────────────────┐
-│ 第1層: Middleware           │
+│ Layer 1: Middleware         │
 │ (middleware.ts)             │
-│ - セッション検証             │
-│ - 未認証は /login へ         │
+│ - Session verification      │
+│ - Redirect unauthenticated  │
+│   to /login                 │
 └─────────────────────────────┘
-      │ 認証済み
+      │ Authenticated
       ↓
 ┌─────────────────────────────┐
-│ 第2層: BFF                  │
-│ (app/api/chat/route.ts)    │
-│ - verifySession() 再確認    │
-│ - 未認証は 401 エラー        │
-│ - ユーザー情報をログ記録     │
+│ Layer 2: BFF                │
+│ (app/api/chat/route.ts)     │
+│ - verifySession() recheck   │
+│ - Return 401 if invalid     │
+│ - Log user information      │
 └─────────────────────────────┘
       │ Header: X-API-Key: xxx
       │ Header: X-User: username
       ↓
 ┌─────────────────────────────┐
 │ FastAPI                     │
-│ - X-API-Key を検証          │
-│ - 開発時は検証スキップ       │
-│ - ビジネスロジック実行       │
+│ - Verify X-API-Key          │
+│ - Skip in development       │
+│ - Execute business logic    │
 └─────────────────────────────┘
 ```
 
+**Multi-layer Defense Strategy:**
+
+- **Layer 1**: Early blocking at middleware level
+- **Layer 2**: Re-verification at API route level
+- **Layer 3**: Optional internal API key validation at FastAPI
+
 ---
 
-## FastAPI 側の対応（別途必要）
+## FastAPI Integration (Required Separately)
 
-FastAPI 側で以下の実装が必要です：
+FastAPI needs the following implementation:
 
-### 1. 環境変数の設定
+### 1. Environment Variables
 
 ```bash
 # .env (FastAPI)
 
-# 開発環境
+# Development environment
 ENABLE_AUTH=false
 
-# 本番環境
+# Production environment
 # ENABLE_AUTH=true
-# INTERNAL_API_KEY=<Next.jsと同じ値>
+# INTERNAL_API_KEY=<same value as Next.js>
 ```
 
-### 2. 認証コードの実装
+### 2. Authentication Code Implementation
 
 ```python
 import os
@@ -143,18 +153,18 @@ from typing import Optional
 
 app = FastAPI()
 
-# 環境変数の読み込み
+# Load environment variables
 ENABLE_AUTH = os.getenv("ENABLE_AUTH", "false").lower() == "true"
 INTERNAL_API_KEY = os.getenv("INTERNAL_API_KEY")
 
-# 認証用のDependency
+# Authentication dependency
 async def verify_internal_request(
     x_api_key: Optional[str] = Header(None, alias="X-API-Key")
 ):
     """
-    内部API通信の認証
-    開発環境: 認証スキップ
-    本番環境: API Keyで検証
+    Internal API communication authentication
+    Development: Skip authentication
+    Production: Verify with API Key
     """
     if ENABLE_AUTH:
         if not x_api_key:
@@ -171,65 +181,73 @@ async def verify_internal_request(
 
     return True
 
-# 既存のエンドポイントに認証を追加
+# Add authentication to existing endpoint
 @app.post("/api/v1/chat/stream")
 async def chat_stream(
     request: Request,
     x_user: Optional[str] = Header(None, alias="X-User"),
-    verified: bool = Depends(verify_internal_request)  # ← 追加
+    verified: bool = Depends(verify_internal_request)  # ← Added
 ):
     """
-    チャットストリームAPI
-    - 開発環境: 認証なし（Swagger UIでテスト可能）
-    - 本番環境: API Keyで保護
+    Chat stream API
+    - Development: No authentication (Swagger UI testable)
+    - Production: Protected with API Key
     """
-    # ユーザー情報をログに記録（オプション）
+    # Log user information (optional)
     username = x_user or "unknown"
     print(f"Chat request from user: {username}")
 
-    # ビジネスロジック...
+    # Business logic...
     data = await request.json()
     # ...
 ```
 
 ---
 
-## トラブルシューティング
+## Troubleshooting
 
-### ログインできない
+### Cannot Login
 
-**確認事項:**
+**Check:**
 
-1. `.env.local` ファイルが存在するか
-2. `AUTH_SECRET` が設定されているか（32 文字以上）
-3. `AUTH_ACCOUNTS` が正しい JSON 形式か
-4. 開発サーバーを再起動したか（`npm run dev`）
+1. `.env.local` file exists
+2. `AUTH_SECRET` is configured (32+ characters)
+3. `AUTH_ACCOUNTS` is in correct JSON format
+4. Development server restarted (`npm run dev`)
 
-### チャット機能が動作しない
+### Chat Feature Not Working
 
-**確認事項:**
+**Check:**
 
-1. FastAPI サーバーが起動しているか
-2. FastAPI の開発環境では `ENABLE_AUTH=false` に設定
-3. ブラウザのコンソールにエラーが出ていないか
-4. Next.js のターミナルにエラーが出ていないか
+1. FastAPI server is running
+2. FastAPI development environment has `ENABLE_AUTH=false`
+3. No errors in browser console
+4. No errors in Next.js terminal
 
-### FastAPI が 401 エラーを返す
+### FastAPI Returns 401 Error
 
-**原因:**
+**Cause:**
 
-- FastAPI が `ENABLE_AUTH=true` で、API Key が一致していない
+- FastAPI has `ENABLE_AUTH=true` but API Key doesn't match
 
-**対処:**
+**Solution:**
 
-1. 開発環境: FastAPI の `.env` で `ENABLE_AUTH=false` に設定
-2. 本番環境: Next.js と FastAPI の `INTERNAL_API_KEY` が同じ値か確認
+1. Development: Set `ENABLE_AUTH=false` in FastAPI `.env`
+2. Production: Verify `INTERNAL_API_KEY` matches in both Next.js and FastAPI
+
+### Logged Out Immediately After Login
+
+**Check:**
+
+1. Browser cookies are enabled
+2. `AUTH_SECRET` hasn't changed (changing it invalidates existing tokens)
+3. Token hasn't expired (default: 7 days)
 
 ---
 
-## 環境別の推奨設定
+## Environment-Specific Configurations
 
-### 開発環境
+### Development Environment
 
 **Next.js (.env.local):**
 
@@ -246,19 +264,20 @@ MAX_CHAT_HISTORY=6
 ENABLE_AUTH=false
 ```
 
-**メリット:**
+**Benefits:**
 
-- FastAPI を Swagger UI で自由にテスト可能
-- API Key 検証なしで開発できる
+- FastAPI can be freely tested with Swagger UI
+- Develop without API Key verification
+- Faster iteration
 
-### 本番環境
+### Production Environment
 
 **Next.js (.env.local):**
 
 ```bash
-AUTH_SECRET=<32文字以上のランダムな文字列>
-AUTH_ACCOUNTS='[{"username":"viewer","password":"<強力なパスワード>"}]'
-INTERNAL_API_KEY=<24文字以上のランダムな文字列>
+AUTH_SECRET=<32+ character random string>
+AUTH_ACCOUNTS='[{"username":"viewer","password":"<strong-password>"}]'
+INTERNAL_API_KEY=<24+ character random string>
 MAX_CHAT_HISTORY=6
 ```
 
@@ -266,63 +285,138 @@ MAX_CHAT_HISTORY=6
 
 ```bash
 ENABLE_AUTH=true
-INTERNAL_API_KEY=<Next.jsと同じ値>
+INTERNAL_API_KEY=<same value as Next.js>
 ```
 
-**重要:**
+**Important:**
 
-- `AUTH_SECRET` と `INTERNAL_API_KEY` は必ず異なる値にする
-- パスワードは強力なものを使用
-- キーは定期的にローテーション
-
----
-
-## セキュリティベストプラクティス
-
-### ✅ 実装済み
-
-1. **JWT 署名**: トークンの改ざんを防止
-2. **HttpOnly Cookie**: XSS 攻撃からトークンを保護
-3. **多層防御**: Middleware + BFF の二重チェック
-4. **API Key 分離**: ユーザー認証と内部通信で別のキーを使用
-5. **早期遮断**: 未認証リクエストを FastAPI に送信しない
-
-### ⚠️ 注意事項
-
-1. **環境変数の管理**
-
-   - `.env.local` は `.gitignore` に含まれています（コミット禁止）
-   - 本番環境では環境変数を安全に管理してください
-
-2. **パスワードの管理**
-
-   - `AUTH_ACCOUNTS` のパスワードは平文です
-   - ポートフォリオ用途としては問題ありませんが、商用では注意が必要
-
-3. **HTTPS 必須**
-   - 本番環境では必ず HTTPS を使用してください
-   - HTTP 環境では Cookie が安全に送信されません
+- `AUTH_SECRET` and `INTERNAL_API_KEY` must be different values
+- Use strong passwords
+- Rotate keys periodically
 
 ---
 
-## まとめ
+## Security Best Practices
 
-### 完了した実装（Next.js 側）
+### ✅ Implemented
 
-- ✅ ユーザー認証（JWT）
-- ✅ ログイン/ログアウト機能
-- ✅ Middleware による全体保護
-- ✅ BFF でのセッション再確認
-- ✅ FastAPI への API Key 送信
-- ✅ ユーザー情報のログ記録
+1. **JWT Signing**: Prevents token tampering
+2. **HttpOnly Cookie**: Protects tokens from XSS attacks
+3. **Multi-layer Defense**: Middleware + BFF dual checks
+4. **API Key Separation**: Different keys for user auth and internal communication
+5. **Early Blocking**: Prevents unauthenticated requests from reaching FastAPI
+6. **Secure Cookie**: HTTPS-only in production
+7. **SameSite Attribute**: Mitigates CSRF attacks
+8. **Expiration**: Tokens automatically expire after 7 days
 
-### 次のステップ（FastAPI 側）
+### ⚠️ Limitations (Acceptable for Portfolio Use)
 
-- 🔲 環境変数の設定（`ENABLE_AUTH`, `INTERNAL_API_KEY`）
-- 🔲 認証 Dependency の実装
-- 🔲 エンドポイントへの認証適用
-- 🔲 開発環境でのテスト
-- 🔲 本番環境モードでのテスト
+1. **Plain Text Passwords**: Stored in environment variables (no hashing)
+2. **No Rate Limiting**: No protection against brute force attacks
+3. **No CSRF Tokens**: Mitigated by SameSite attribute
+4. **Simple Account Management**: No database, registration, or password reset
 
-これで、Next.js 側の BFF 認証機能は完全に実装されました！
-FastAPI 側の実装が完了すれば、内部通信も保護されます。
+**Note:** Additional security measures required for commercial production use.
+
+---
+
+## File Structure
+
+```
+/app
+├── middleware.ts                  # Route protection
+├── lib/
+│   ├── session.ts                # JWT session management
+│   └── auth.ts                   # Authentication logic
+├── app/
+│   ├── login/
+│   │   └── page.tsx              # Login page UI
+│   ├── api/
+│   │   ├── auth/
+│   │   │   ├── login/
+│   │   │   │   └── route.ts      # Login API
+│   │   │   └── logout/
+│   │   │       └── route.ts      # Logout API
+│   │   └── chat/
+│   │       └── route.ts          # BFF with auth check
+│   ├── layout.tsx                # Root layout with header
+│   └── page.tsx                  # Chat page (protected)
+├── components/
+│   └── Header.tsx                # Header with logout button
+└── env.local.example             # Environment variable example
+```
+
+---
+
+## Summary
+
+### Completed Implementation (Next.js Side)
+
+- ✅ User authentication (JWT)
+- ✅ Login/logout functionality
+- ✅ Middleware-based route protection
+- ✅ BFF session re-verification
+- ✅ API Key transmission to FastAPI
+- ✅ User information logging
+- ✅ HttpOnly secure cookies
+- ✅ Session expiration (7 days)
+
+### Next Steps (FastAPI Side)
+
+- 🔲 Configure environment variables (`ENABLE_AUTH`, `INTERNAL_API_KEY`)
+- 🔲 Implement authentication dependency
+- 🔲 Apply authentication to endpoints
+- 🔲 Test in development environment
+- 🔲 Test in production mode
+
+The Next.js BFF authentication is fully implemented!
+Once FastAPI implementation is complete, internal communication will be secured.
+
+---
+
+## Authentication Flow
+
+1. **User accesses app** → Middleware checks session cookie
+2. **No valid session** → Redirected to `/login`
+3. **User submits credentials** → `/api/auth/login` verifies credentials
+4. **Valid credentials** → JWT generated and stored in HttpOnly cookie
+5. **User accesses chat** → Middleware validates session → Allowed
+6. **User sends message** → BFF re-verifies session → Allowed
+7. **BFF calls FastAPI** → Includes `X-API-Key` and `X-User` headers
+8. **FastAPI processes** → Returns streaming response
+9. **User logs out** → Cookie deleted → Redirected to `/login`
+
+---
+
+## Security Considerations
+
+### What This Protects Against
+
+- ✅ Unauthorized access to chat interface
+- ✅ Unauthorized API calls to BFF
+- ✅ Unauthorized internal API calls (when FastAPI auth enabled)
+- ✅ XSS attacks (HttpOnly cookies)
+- ✅ CSRF attacks (SameSite cookies)
+- ✅ Token tampering (JWT signing)
+
+### What This Doesn't Protect Against
+
+- ❌ Brute force attacks (no rate limiting)
+- ❌ Password sniffing (use HTTPS in production)
+- ❌ Session hijacking (use HTTPS + secure cookies)
+- ❌ Social engineering attacks
+
+**For production use, implement:**
+
+- Rate limiting (e.g., express-rate-limit)
+- HTTPS enforcement
+- Password complexity requirements
+- Account lockout after failed attempts
+- Audit logging
+- CSRF tokens (if not using SameSite)
+
+---
+
+## Complete!
+
+Next.js BFF authentication is fully operational. Configure FastAPI to complete the secure internal communication setup.

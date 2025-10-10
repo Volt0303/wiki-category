@@ -1,252 +1,349 @@
-# 認証機能実装ドキュメント
+# Authentication Implementation Documentation
 
-## 概要
+## Overview
 
-このアプリケーションには、jose（JWT）を使用した簡易 Basic 認証が実装されています。
-ポートフォリオを特定の人に見せるための一時的な認証機能として設計されています。
+This application implements a simple JWT-based authentication system using jose (JWT library).
+It is designed as a temporary authentication feature for showing a portfolio to specific people.
 
-## 実装内容
+## Implementation Details
 
-### 認証方式
+### Authentication Method
 
-- **JWT（JSON Web Token）ベース認証**
-- jose ライブラリを使用
-- Cookie 経由でセッション管理
-- ユーザー名 + パスワード方式
+- **JWT (JSON Web Token) Based Authentication**
+- Uses jose library
+- Session management via cookies
+- Username + Password authentication
 
-### 機能
+### Features
 
-1. ✅ ログイン機能（`/login`）
-2. ✅ ログアウト機能（ヘッダーのボタン）
-3. ✅ 未認証時の自動リダイレクト
-4. ✅ 複数アカウントの環境変数管理
-5. ✅ セッション有効期限（7 日間）
+1. ✅ Login functionality (`/login`)
+2. ✅ Logout functionality (header button)
+3. ✅ Automatic redirect for unauthenticated users
+4. ✅ Multiple accounts managed via environment variables
+5. ✅ Session expiration (7 days)
+6. ✅ Multi-layer defense (Middleware + BFF)
+7. ✅ Internal API key for FastAPI communication
 
-## セットアップ手順
+## Setup Instructions
 
-### 1. 環境変数の設定
+### 1. Environment Variable Configuration
 
-`.env.local` ファイルを作成し、以下の環境変数を設定してください：
+Create a `.env.local` file and configure the following environment variables:
 
 ```bash
-# JWTトークンの署名に使用する秘密鍵（32文字以上を推奨）
+# JWT secret key for signing tokens (32+ characters recommended)
 AUTH_SECRET=your-super-secret-key-at-least-32-characters-long-please-change-this
 
-# 認証アカウント（JSON配列形式）
+# Authentication accounts (JSON array format)
 AUTH_ACCOUNTS='[{"username":"admin","password":"password123"},{"username":"guest","password":"guestpass456"}]'
+
+# Internal API Key for Next.js → FastAPI communication
+INTERNAL_API_KEY=nextjs-to-fastapi-internal-communication-key-please-change-this
+
+# Maximum chat history count to send to external API
+MAX_CHAT_HISTORY=6
 ```
 
-**注意事項:**
+**Important Notes:**
 
-- `AUTH_SECRET` は必ず 32 文字以上のランダムな文字列を使用してください
-- `AUTH_ACCOUNTS` は JSON 配列形式で複数のアカウントを設定できます
-- パスワードは平文で保存されます（Basic 認証レベル）
+- `AUTH_SECRET` must be 32+ characters random string
+- `AUTH_ACCOUNTS` is a JSON array format supporting multiple accounts
+- `INTERNAL_API_KEY` should be different from `AUTH_SECRET`
+- Passwords are stored in plain text (suitable for basic authentication level)
 
-### 2. アプリケーションの起動
+### 2. Generate Secure Keys
+
+For production environments:
+
+```bash
+# For AUTH_SECRET (32+ characters)
+openssl rand -base64 32
+
+# For INTERNAL_API_KEY
+openssl rand -base64 24
+
+# Or use hex format
+openssl rand -hex 16
+```
+
+### 3. Start Application
 
 ```bash
 npm run dev
 ```
 
-### 3. アクセス
+### 4. Access
 
-- アプリケーション: http://localhost:3000
-- 初回アクセス時に自動的に `/login` にリダイレクトされます
+- Application: http://localhost:3000
+- First access automatically redirects to `/login`
 
-## ファイル構成
+## File Structure
 
 ```
 /app
-├── middleware.ts                      # 認証チェック・リダイレクト処理
+├── middleware.ts                      # Auth check & redirect handling
 ├── lib/
-│   ├── session.ts                    # JWT生成・検証ロジック
-│   └── auth.ts                       # 認証ロジック（パスワード照合）
+│   ├── session.ts                    # JWT generation & verification logic
+│   └── auth.ts                       # Authentication logic (password verification)
 ├── app/
 │   ├── login/
-│   │   └── page.tsx                  # ログインページUI
+│   │   └── page.tsx                  # Login page UI
 │   ├── api/
-│   │   └── auth/
-│   │       ├── login/
-│   │       │   └── route.ts          # ログインAPI
-│   │       └── logout/
-│   │           └── route.ts          # ログアウトAPI
-│   ├── layout.tsx                    # ルートレイアウト（ヘッダー追加）
-│   └── page.tsx                      # チャットページ（既存）
+│   │   ├── auth/
+│   │   │   ├── login/
+│   │   │   │   └── route.ts          # Login API endpoint
+│   │   │   └── logout/
+│   │   │       └── route.ts          # Logout API endpoint
+│   │   └── chat/
+│   │       └── route.ts              # Chat API with auth verification
+│   ├── layout.tsx                    # Root layout (header added)
+│   └── page.tsx                      # Chat page (protected)
 ├── components/
-│   └── Header.tsx                    # ヘッダーコンポーネント（ログアウトボタン）
-└── env.local.example                 # 環境変数の例
+│   ├── Header.tsx                    # Header component (logout button)
+│   └── ui/                           # shadcn/ui components
+└── env.local.example                 # Environment variable example
 ```
 
-## 主要コンポーネントの説明
+## Key Component Descriptions
 
 ### lib/session.ts
 
-JWT トークンの生成と検証を担当します。
+Handles JWT token generation and verification.
 
-- `createSession(username)`: ログイン成功時に JWT を生成して Cookie にセット
-- `verifySession()`: Cookie からセッションを取得して検証（Server Component 用）
-- `deleteSession()`: Cookie からセッションを削除
-- `verifyToken(token)`: トークンを直接検証（Middleware 用）
+- `createSession(username)`: Generate JWT and set cookie on successful login
+- `verifySession()`: Retrieve and verify session from cookie (for Server Components)
+- `deleteSession()`: Delete session cookie
+- `verifyToken(token)`: Directly verify token (for Middleware)
+
+**Session Details:**
+
+- Expiration: 7 days
+- Cookie attributes: HttpOnly, Secure (production), SameSite=Lax
+- Algorithm: HS256
 
 ### lib/auth.ts
 
-認証ロジックを担当します。
+Handles authentication logic.
 
-- `getAuthAccounts()`: 環境変数からアカウント情報を読み込み
-- `verifyCredentials(username, password)`: ユーザー名とパスワードを照合
+- `getAuthAccounts()`: Load account information from environment variables
+- `verifyCredentials(username, password)`: Verify username and password
+
+**Account Format:**
+
+```typescript
+type AuthAccount = {
+  username: string;
+  password: string;
+};
+```
 
 ### middleware.ts
 
-全てのリクエストをインターセプトして認証チェックを行います。
+Intercepts all requests to perform authentication checks.
 
-- `/login` と `/api/auth/login` は認証不要
-- それ以外のパスはセッション Cookie を検証
-- 未認証の場合は `/login` にリダイレクト
+- `/login` and `/api/auth/login` do not require authentication
+- All other paths verify session cookie
+- Redirects to `/login` if unauthenticated
+- Excludes static files (`_next/static`, `_next/image`, `favicon.ico`)
+
+**Protection Strategy:**
+
+- First line of defense
+- Early blocking of unauthenticated requests
+- Reduces unnecessary processing
 
 ### app/login/page.tsx
 
-ログインページの UI。
+Login page UI.
 
-- shadcn/ui コンポーネントを使用
-- ユーザー名とパスワードの入力フォーム
-- `/api/auth/login` に POST リクエスト
-- 成功時に `/` にリダイレクト
+- Uses shadcn/ui components
+- Username and password input form
+- POST request to `/api/auth/login`
+- Redirects to `/` on success
+- Displays error messages on failure
+
+**Features:**
+
+- Loading state during submission
+- Error handling
+- Input validation
+- Accessible form elements
 
 ### app/api/auth/login/route.ts
 
-ログイン API エンドポイント。
+Login API endpoint.
 
-- ユーザー名とパスワードを受け取る
-- `verifyCredentials()` で認証
-- 成功時に `createSession()` で JWT 生成
+- Receives username and password
+- Authenticates via `verifyCredentials()`
+- Generates JWT via `createSession()` on success
+- Returns 401 error on failure
+
+**Response Format:**
+
+```json
+// Success
+{ "success": true }
+
+// Failure
+{ "error": "Invalid credentials" }
+```
 
 ### app/api/auth/logout/route.ts
 
-ログアウト API エンドポイント。
+Logout API endpoint.
 
-- セッション Cookie を削除
-- 成功レスポンスを返す
+- Deletes session cookie
+- Returns success response
+
+**Response Format:**
+
+```json
+{ "success": true }
+```
 
 ### components/Header.tsx
 
-ヘッダーコンポーネント。
+Header component.
 
-- タイトルとログアウトボタンを表示
-- `/login` ページでは非表示
-- ログアウトボタンクリック時に `/api/auth/logout` を呼び出し
+- Displays title and logout button
+- Hidden on `/login` page
+- Calls `/api/auth/logout` on logout button click
+- Redirects to `/login` after logout
+
+**Features:**
+
+- Loading state during logout
+- Error handling
+- Responsive design
 
 ### app/api/chat/route.ts
 
-チャット API エンドポイント（BFF）。
+Chat API endpoint (BFF).
 
-- **セッション確認**: リクエスト時に `verifySession()` で認証チェック
-- **早期遮断**: 未認証リクエストは 401 エラーで即座にブロック
-- **FastAPI へのプロキシ**: 認証済みリクエストのみ FastAPI に転送
-- **ユーザー情報の伝達**: `X-User` ヘッダーでユーザー名を FastAPI に渡す
+- **Session Verification**: Checks authentication via `verifySession()`
+- **Early Blocking**: Immediately blocks unauthenticated requests with 401 error
+- **FastAPI Proxy**: Only forwards authenticated requests to FastAPI
+- **User Information**: Passes username to FastAPI via `X-User` header
+- **API Key**: Sends `X-API-Key` header for internal communication
 
-この実装により、FastAPI は認証を気にせずビジネスロジックに集中できます。
+**Authentication Flow:**
 
-## セキュリティについて
+1. Verify session at beginning of handler
+2. Return 401 if session invalid
+3. Log username for audit trail
+4. Forward request to FastAPI with user context
 
-### 多層防御アーキテクチャ
+This implementation allows FastAPI to focus on business logic without worrying about authentication.
 
-このアプリケーションは、以下の多層防御を実装しています：
+## Security Details
 
-**第 1 層: Middleware (`middleware.ts`)**
+### Multi-layer Defense Architecture
 
-- 全リクエストをインターセプト
-- 未認証ユーザーを `/login` にリダイレクト
-- 静的ファイルと認証 API は除外
+This application implements multi-layer defense:
 
-**第 2 層: BFF (`app/api/chat/route.ts`)**
+**Layer 1: Middleware (`middleware.ts`)**
 
-- チャット API へのリクエストで再度セッション確認
-- 未認証リクエストを FastAPI に送信しない
-- ユーザー情報をログに記録
+- Intercepts all requests
+- Redirects unauthenticated users to `/login`
+- Excludes static files and auth APIs
+- First line of defense
 
-**第 3 層: FastAPI（オプション）**
+**Layer 2: BFF (`app/api/chat/route.ts`)**
 
-- 開発環境では認証不要
-- 本番環境では API Key などで内部通信を保護可能
+- Re-verifies session on chat API requests
+- Prevents sending unauthenticated requests to FastAPI
+- Logs user information
+- Second line of defense
 
-### 実装されているセキュリティ対策
+**Layer 3: FastAPI (Optional)**
 
-1. ✅ **JWT 署名**: トークンの改ざんを防止
-2. ✅ **HttpOnly Cookie**: XSS 攻撃からトークンを保護
-3. ✅ **Secure Cookie**: 本番環境では HTTPS 経由のみで送信
-4. ✅ **SameSite 属性**: CSRF 攻撃を軽減
-5. ✅ **有効期限**: 7 日間でトークンが自動失効
+- No authentication required in development
+- Can protect internal communication with API Key in production
+- Focuses on business logic
 
-### 制限事項（ポートフォリオ用途として割り切っている部分）
+### Implemented Security Measures
 
-- ⚠️ パスワードは環境変数に平文で保存
-- ⚠️ パスワードのハッシュ化なし
-- ⚠️ レート制限なし
-- ⚠️ CSRF トークンなし（SameSite 属性で緩和）
+1. ✅ **JWT Signing**: Prevents token tampering
+2. ✅ **HttpOnly Cookie**: Protects tokens from XSS attacks
+3. ✅ **Secure Cookie**: HTTPS-only transmission in production
+4. ✅ **SameSite Attribute**: Mitigates CSRF attacks
+5. ✅ **Expiration**: Tokens automatically expire after 7 days
+6. ✅ **API Key Separation**: Different keys for user auth and internal communication
+7. ✅ **Multi-layer Defense**: Middleware + BFF dual checks
 
-**本番環境での商用利用には追加のセキュリティ対策が必要です。**
+### Limitations (Acceptable for Portfolio Use)
 
-## 使用方法
+- ⚠️ Passwords stored in plain text in environment variables
+- ⚠️ No password hashing
+- ⚠️ No rate limiting
+- ⚠️ No CSRF tokens (mitigated by SameSite attribute)
+- ⚠️ No account database or registration
 
-### 新しいアカウントを追加する
+**Additional security measures are required for commercial production use.**
 
-`.env.local` ファイルの `AUTH_ACCOUNTS` に追加します：
+## Usage
+
+### Adding New Accounts
+
+Add to `AUTH_ACCOUNTS` in `.env.local`:
 
 ```bash
 AUTH_ACCOUNTS='[{"username":"admin","password":"pass123"},{"username":"user1","password":"pass456"},{"username":"user2","password":"pass789"}]'
 ```
 
-### 一時的に認証を無効化する
+### Temporarily Disabling Authentication
 
-`middleware.ts` をリネームまたは削除します：
+Rename or delete `middleware.ts`:
 
 ```bash
 mv middleware.ts middleware.ts.bak
 ```
 
-### 認証を再度有効化する
+### Re-enabling Authentication
 
 ```bash
 mv middleware.ts.bak middleware.ts
 ```
 
-## FastAPI との連携
+## FastAPI Integration
 
-この実装では、Next.js BFF が認証を担当し、FastAPI はビジネスロジックに集中します。
+This implementation has Next.js BFF handle authentication, allowing FastAPI to focus on business logic.
 
-### アーキテクチャ
+### Architecture
 
 ```
 ┌─────────────┐
-│ ブラウザ     │
+│  Browser    │
 └─────────────┘
       │ Cookie: session=<JWT>
       ↓
 ┌─────────────────────────────┐
-│ Next.js (middleware.ts)     │ ← 第1層: 認証チェック
-│ - セッション検証             │
-│ - 未認証は /login へ         │
+│ Next.js (middleware.ts)     │ ← Layer 1: Auth check
+│ - Session verification      │
+│ - Redirect unauthenticated  │
+│   to /login                 │
 └─────────────────────────────┘
       │
       ↓
 ┌─────────────────────────────┐
-│ Next.js BFF                 │ ← 第2層: 再確認
-│ (app/api/chat/route.ts)    │
+│ Next.js BFF                 │ ← Layer 2: Re-verification
+│ (app/api/chat/route.ts)     │
 │ - verifySession()           │
-│ - ユーザー情報をログ記録     │
+│ - Log user information      │
 └─────────────────────────────┘
+      │ Header: X-API-Key: xxx
       │ Header: X-User: username
       ↓
 ┌─────────────────────────────┐
-│ FastAPI                     │ ← 認証不要
-│ - ビジネスロジック           │
-│ - RAG処理、DB操作           │
+│ FastAPI                     │ ← No auth required
+│ - Business logic            │
+│ - RAG processing, DB ops    │
 └─────────────────────────────┘
 ```
 
-### FastAPI 側での実装（推奨）
+### FastAPI Implementation (Recommended)
 
-FastAPI は認証を実装せず、ユーザー情報を受け取るだけで OK です。
+FastAPI doesn't need to implement authentication - just receive user information.
 
 ```python
 from fastapi import FastAPI, Request, Header
@@ -255,7 +352,7 @@ import os
 
 app = FastAPI()
 
-# 開発環境フラグ（オプション）
+# Development environment flag (optional)
 ENABLE_AUTH = os.getenv("ENABLE_AUTH", "false") == "true"
 
 @app.post("/api/v1/chat/stream")
@@ -264,29 +361,29 @@ async def chat_stream(
     x_user: Optional[str] = Header(None, alias="X-User")
 ):
     """
-    Next.js BFF から呼ばれるチャット API
-    認証は Next.js 側で完了しているため、ここでは不要
+    Chat API called from Next.js BFF
+    Authentication is completed by Next.js, so not required here
     """
-    # ユーザー情報をログに記録（オプション）
+    # Log user information (optional)
     username = x_user or "unknown"
     print(f"Chat request from user: {username}")
 
-    # ビジネスロジックに集中
+    # Focus on business logic
     data = await request.json()
     query = data.get("query")
     history = data.get("history", [])
 
-    # RAG処理など
+    # RAG processing, etc.
     response = await process_chat(query, history)
 
     return StreamingResponse(response, media_type="text/event-stream")
 ```
 
-### 本番環境で内部通信を保護する場合（オプション）
+### Protecting Internal Communication in Production (Optional)
 
-Next.js と FastAPI 間の通信を保護したい場合：
+If you want to protect Next.js ↔ FastAPI communication:
 
-**Next.js BFF 側:**
+**Next.js BFF Side:**
 
 ```typescript
 // app/api/chat/route.ts
@@ -294,20 +391,22 @@ const response = await fetch("http://fastapi-server/api/v1/chat/stream", {
   headers: {
     "Content-Type": "application/json",
     "X-User": session.username,
-    "X-API-Key": process.env.INTERNAL_API_KEY, // 追加
+    "X-API-Key": process.env.INTERNAL_API_KEY, // Added
   },
   body: JSON.stringify(chatRequest),
 });
 ```
 
-**FastAPI 側:**
+**FastAPI Side:**
 
 ```python
-from fastapi import HTTPException
+from fastapi import HTTPException, Depends
 
 INTERNAL_API_KEY = os.getenv("INTERNAL_API_KEY")
 
-async def verify_internal_request(x_api_key: Optional[str] = Header(None, alias="X-API-Key")):
+async def verify_internal_request(
+    x_api_key: Optional[str] = Header(None, alias="X-API-Key")
+):
     if ENABLE_AUTH:
         if not x_api_key or x_api_key != INTERNAL_API_KEY:
             raise HTTPException(status_code=401, detail="Unauthorized")
@@ -322,86 +421,128 @@ async def chat_stream(
     # ...
 ```
 
-### 開発環境での推奨設定
+### Recommended Development Environment Settings
 
-開発時は FastAPI の認証を無効化して Swagger UI で自由にテストできます：
+Disable FastAPI authentication during development for free Swagger UI testing:
 
 ```python
 # FastAPI: main.py
 ENABLE_AUTH = os.getenv("ENABLE_AUTH", "false") == "true"
 
-# 開発環境では Swagger UI を有効化
+# Enable Swagger UI in development
 app = FastAPI(
     docs_url="/docs" if not ENABLE_AUTH else None,
 )
 ```
 
 ```.env (FastAPI)
-# 開発環境
+# Development environment
 ENABLE_AUTH=false
 
-# 本番環境
+# Production environment
 ENABLE_AUTH=true
 INTERNAL_API_KEY=your-secure-api-key-here
 ```
 
-## トラブルシューティング
+## Troubleshooting
 
-### ログインできない
+### Cannot Login
 
-1. `.env.local` ファイルが正しく設定されているか確認
-2. `AUTH_SECRET` と `AUTH_ACCOUNTS` が設定されているか確認
-3. `AUTH_ACCOUNTS` の JSON 形式が正しいか確認
+1. Verify `.env.local` file is correctly configured
+2. Confirm `AUTH_SECRET` and `AUTH_ACCOUNTS` are set
+3. Verify `AUTH_ACCOUNTS` JSON format is correct
+4. Restart development server (`npm run dev`)
 
-### ログイン後すぐにリダイレクトされる
+### Redirected Immediately After Login
 
-1. ブラウザの Cookie が有効か確認
-2. `AUTH_SECRET` が変更されていないか確認（変更すると既存のトークンが無効化される）
+1. Verify browser cookies are enabled
+2. Check if `AUTH_SECRET` has changed (changing it invalidates existing tokens)
+3. Check browser console for errors
+4. Verify token hasn't expired
 
-### 環境変数が読み込まれない
+### Environment Variables Not Loading
 
-1. `.env.local` ファイルがプロジェクトルートにあるか確認
-2. 開発サーバーを再起動（`npm run dev`）
+1. Verify `.env.local` file is in project root
+2. Restart development server (`npm run dev`)
+3. Check for syntax errors in environment file
 
-## まとめ
+## Summary
 
-この認証実装は以下の特徴を持っています：
+This authentication implementation has the following characteristics:
 
-### 主な特徴
+### Key Features
 
-- ✅ **シンプル**: 必要最小限の機能のみ
-- ✅ **学習効果が高い**: JWT 認証の仕組みを理解できる
-- ✅ **多層防御**: Middleware + BFF の二重チェック
-- ✅ **BFF パターン**: 認証を Next.js で完結、FastAPI はビジネスロジックに集中
-- ✅ **拡張可能**: FastAPI など他のバックエンドとも連携可能
-- ✅ **適切なセキュリティ**: ポートフォリオ用途としては十分
-- ✅ **環境変数で管理**: パスワード共有が簡単
+- ✅ **Simple**: Minimal necessary functionality only
+- ✅ **Educational**: Understand JWT authentication mechanisms
+- ✅ **Multi-layer Defense**: Middleware + BFF dual checks
+- ✅ **BFF Pattern**: Authentication handled by Next.js, FastAPI focuses on business logic
+- ✅ **Extensible**: Can integrate with FastAPI and other backends
+- ✅ **Appropriate Security**: Sufficient for portfolio purposes
+- ✅ **Environment Variable Management**: Easy password sharing
 
-### セキュリティレベル
+### Security Levels
 
-**第 1 層: Middleware**
+**Layer 1: Middleware**
 
-- 未認証ユーザーを即座にブロック
-- 静的ファイルは適切に除外
+- Immediately blocks unauthenticated users
+- Properly excludes static files
 
-**第 2 層: BFF (app/api/chat/route.ts)**
+**Layer 2: BFF (app/api/chat/route.ts)**
 
-- API リクエストで再度セッション確認
-- 未認証リクエストを外部 API に送信しない
-- ユーザー情報をログに記録
+- Re-verifies session on API requests
+- Doesn't send unauthenticated requests to external APIs
+- Logs user information
 
-**第 3 層: FastAPI (オプション)**
+**Layer 3: FastAPI (Optional)**
 
-- 開発環境では認証不要（Swagger UI でテスト可能）
-- 本番環境では API Key で内部通信を保護可能
+- No authentication required in development (testable with Swagger UI)
+- Can protect internal communication with API Key in production
 
-### ユースケース
+### Use Cases
 
-この実装は以下の用途に最適です：
+This implementation is ideal for:
 
-1. ✅ **ポートフォリオ**: 特定の人に見せる一時的な認証
-2. ✅ **プロトタイプ**: 迅速な開発とイテレーション
-3. ✅ **学習**: JWT 認証と BFF パターンの理解
-4. ✅ **マイクロサービス**: フロントエンドとバックエンドの責任分離
+1. ✅ **Portfolio**: Temporary authentication for showing to specific people
+2. ✅ **Prototype**: Rapid development and iteration
+3. ✅ **Learning**: Understanding JWT authentication and BFF pattern
+4. ✅ **Microservices**: Separation of concerns between frontend and backend
 
-ポートフォリオを特定の人に見せる用途として、理想的なバランスの実装になっています。
+This is an ideally balanced implementation for showing a portfolio to specific people.
+
+## Production Considerations
+
+### For Production Use, Consider Adding:
+
+1. **Password Hashing**: Use bcrypt or argon2
+2. **Database Storage**: Store users in database
+3. **Rate Limiting**: Prevent brute force attacks
+4. **HTTPS Enforcement**: Ensure secure communication
+5. **Password Complexity**: Enforce strong passwords
+6. **Account Lockout**: Lock accounts after failed attempts
+7. **Audit Logging**: Log authentication events
+8. **Password Reset**: Email-based password recovery
+9. **Two-Factor Authentication**: Additional security layer
+10. **Session Management**: Active session tracking and revocation
+
+### Current Implementation is Suitable For:
+
+- Portfolio demonstrations
+- Internal tools
+- Proof of concepts
+- Development environments
+- Learning projects
+- Low-risk applications
+
+**Not suitable for:**
+
+- E-commerce sites
+- Financial applications
+- Healthcare systems
+- Any application handling sensitive user data
+- Public-facing production applications requiring compliance
+
+---
+
+## Complete!
+
+JWT-based authentication is fully operational. The system provides appropriate security for portfolio use while maintaining simplicity and educational value.
