@@ -59,7 +59,9 @@ Edit `.env.local` and configure the following variables:
 # Maximum chat history count to send to external API
 MAX_CHAT_HISTORY=6
 
-# ===== Authentication Settings =====
+# ===== Simple Authentication Settings =====
+# This authentication is a simple authentication 
+# without a database for temporary personal use.
 
 # JWT secret key for session signing (32+ characters recommended)
 AUTH_SECRET=your-super-secret-key-at-least-32-characters-long-please-change-this

@@ -128,6 +128,27 @@ npm run dev
 
 Access the application at `http://localhost:3000`
 
+#### Authentication Setup
+
+**Important:** This application uses a **simple authentication system without a database**, designed for **temporary personal use only**. You must configure authentication settings in `.env.local` to access the service:
+
+```bash
+# ===== Simple Authentication Settings =====
+# This authentication is a simple authentication 
+# without a database for temporary personal use.
+
+# JWT secret key for session signing (32+ characters recommended)
+AUTH_SECRET=your-super-secret-key-at-least-32-characters-long-please-change-this
+
+# Authentication accounts (JSON array format)
+AUTH_ACCOUNTS='[{"username":"admin","password":"password123"},{"username":"guest","password":"guestpass456"}]'
+```
+
+**Note:** 
+- Passwords are stored in plain text in environment variables
+- Suitable for personal/demo purposes only
+- For production use, implement proper password hashing and database storage
+
 ## 🔧 Tech Stack
 
 | Layer | Technologies |
