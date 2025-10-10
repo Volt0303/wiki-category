@@ -14,6 +14,12 @@ This project was created as a personal usage and learning experience for LLM + R
 
 While this implementation focuses on the history category, **the system architecture is flexible and can be adapted to other categories in different languages** (including English) by modifying the filter configuration.
 
+## 📸 Demo
+
+![History Chatbot Interface](./docs/images/history_chatbot_sample.png)
+
+*Screenshot of the history chatbot in action - providing detailed answers about ancient Scythian people with Wikipedia source references*
+
 ## 📁 Project Structure
 
 This project consists of three main components:
