@@ -65,7 +65,7 @@ def load_config() -> Dict[str, Any]:
         # DB接続設定
         'host': os.getenv('VECTOR_DB_HOST'),
         'port': os.getenv('VECTOR_DB_PORT', '5432'),
-        'dbname': os.getenv('VECTOR_DB_NAME'),
+        'database': os.getenv('VECTOR_DB_NAME'),
         'user': os.getenv('VECTOR_DB_USER'),
         'password': os.getenv('VECTOR_DB_PASSWORD'),
         
@@ -74,11 +74,19 @@ def load_config() -> Dict[str, Any]:
     }
     
     # 必須設定チェック
-    required_keys = ['host', 'dbname', 'user', 'password', 'table_name']
+    required_keys = ['host', 'database', 'user', 'password', 'table_name']
     for key in required_keys:
         if not config.get(key):
             env_var_name = key.upper() if key != 'table_name' else 'VECTOR_DB_TABLE'
+            if key == 'database':
+                env_var_name = 'VECTOR_DB_NAME'
             raise BulkLoadError(f"Missing required configuration: {env_var_name}")
+    
+    # URL形式の接続文字列を構築
+    config['connection'] = (
+        f"postgresql://{config['user']}:{config['password']}"
+        f"@{config['host']}:{config['port']}/{config['database']}"
+    )
     
     return config
 
@@ -270,7 +278,7 @@ def bulk_load_command(
         if dry_run:
             # データベース情報表示
             logger.info("🔍 Dry run mode - showing configuration and files:")
-            logger.info(f"   🗄️  Database: {config['dbname']} on {config['host']}:{config['port']}")
+            logger.info(f"   🗄️  Database: {config['database']} on {config['host']}:{config['port']}")
             logger.info(f"   📋 Target table: {table_name}")
             logger.info(f"   📁 Source directory: {data_dir}")
             logger.info(f"   📄 Files to be processed:")
@@ -285,14 +293,8 @@ def bulk_load_command(
             logger.info("   💡 Processing method: Line-by-line with newline normalization")
             return
         
-        # 実際の処理実行
-        connection = psycopg.connect(
-            host=config['host'],
-            port=config['port'],
-            dbname=config['dbname'],
-            user=config['user'],
-            password=config['password']
-        )
+        # 実際の処理実行（URL形式の接続文字列を使用）
+        connection = psycopg.connect(config['connection'])
         
         try:
             process_files(connection, target_files, table_name)
