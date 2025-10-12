@@ -7,6 +7,7 @@ tmp_refのsearch_similar_documents関数を非同期化し、
 import asyncpg
 from typing import Dict, Any, List, Tuple, Optional
 from contextlib import asynccontextmanager
+from urllib.parse import quote_plus
 import logging
 import time
 from core.exceptions import DatabaseError
@@ -32,22 +33,31 @@ class AsyncVectorDBService:
     
     async def initialize_pool(self, min_size: int = 5, max_size: int = 20):
         """
-        接続プール初期化
+        接続プール初期化（URL形式）
         tmp_refの接続設定を参考にした非同期版
         """
         try:
+            # URLを構築（特殊文字対応）
+            user = quote_plus(self.config['vector_db_user'])
+            password = quote_plus(self.config['vector_db_password'])
+            host = self.config['vector_db_host']
+            port = self.config['vector_db_port']
+            database = self.config['vector_db_name']
+            
+            dsn = f"postgresql://{user}:{password}@{host}:{port}/{database}"
+            
+            # デバッグ用：構築されたDSNを表示（パスワードは隠す）
+            #debug_dsn = f"postgresql://{user}:****@{host}:{port}/{database}"
+            #logger.info(f"🔗 DSN: {repr(debug_dsn)}")
+            
             self.pool = await asyncpg.create_pool(
-                host=self.config['vector_db_host'],
-                port=self.config['vector_db_port'],
-                database=self.config['vector_db_name'],
-                user=self.config['vector_db_user'],
-                password=self.config['vector_db_password'],
+                dsn=dsn,
                 min_size=min_size,
                 max_size=max_size,
                 command_timeout=60
             )
             
-            logger.info(f"🗄️ Database pool initialized: {self.config['vector_db_name']} on {self.config['vector_db_host']}")
+            logger.info(f"🗄️ Database pool initialized: {database} on {host}")
             logger.info(f"📊 Pool config: min_size={min_size}, max_size={max_size}")
             
         except Exception as e:
@@ -65,6 +75,8 @@ class AsyncVectorDBService:
                 yield connection
         except Exception as e:
             logger.error(f"❌ Failed to acquire database connection: {e}")
+            logger.error(f"❌ Exception type: {type(e).__name__}")
+            logger.error(f"❌ Exception args: {e.args}")
             raise DatabaseError(f"Failed to acquire database connection: {e}")
     
     async def search_similar_documents(
