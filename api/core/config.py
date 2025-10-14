@@ -3,6 +3,7 @@ Core configuration management using pydantic-settings
 
 環境変数から設定を読み込み、型安全性とバリデーションを提供します。
 """
+import os
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import Field, field_validator
 from typing import Optional
@@ -60,9 +61,7 @@ class Settings(BaseSettings):
     )
     
     # Cloud Run用ポート設定
-    port: int = Field(
-        default_factory=lambda: int(Path.cwd().name == "app" and "8000" or "8080")
-    )
+    port: int = Field(default_factory=lambda: int(os.getenv("PORT", 8080)))
     
     # API認証設定
     enable_auth: bool = Field(
@@ -81,7 +80,7 @@ class Settings(BaseSettings):
     syslog_facility: str = "LOCAL0"
     
     model_config = SettingsConfigDict(
-        env_file=".env.db",
+        env_file=".env.db" if Path(".env.db").exists() else None,
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore"
@@ -130,12 +129,7 @@ def load_settings() -> Settings:
     設定を読み込み、tmp_refのロジックを踏襲した検証を実行
     """
     try:
-        # .env.dbファイルの存在確認
-        env_path = Path('.env.db')
-        if not env_path.exists():
-            raise ConfigurationError("⚠️  .env.db file not found")
-        
-        # 設定を読み込み
+        # 設定を読み込み（環境変数または.env.dbファイルから）
         settings = Settings()
         
         # 必須設定チェック（tmp_refと同様）
