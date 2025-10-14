@@ -31,7 +31,7 @@ class AsyncVectorDBService:
         
         logger.info(f"🔧 Vector search defaults: limit={self.default_limit}, threshold={self.default_threshold}")
     
-    async def initialize_pool(self, min_size: int = 5, max_size: int = 20):
+    async def initialize_pool(self, min_size: int = 1, max_size: int = 10):
         """
         接続プール初期化（URL形式）
         tmp_refの接続設定を参考にした非同期版
@@ -54,7 +54,8 @@ class AsyncVectorDBService:
                 dsn=dsn,
                 min_size=min_size,
                 max_size=max_size,
-                command_timeout=60
+                command_timeout=240,
+                timeout=180
             )
             
             logger.info(f"🗄️ Database pool initialized: {database} on {host}")
