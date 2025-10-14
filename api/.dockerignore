@@ -1,0 +1,58 @@
+# Python関連
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+
+# 環境変数ファイル（セキュリティ重要）
+.env
+.env.*
+!.env.example
+env.db
+env.db.*
+!env.db.example
+
+# ログファイル
+logs/
+*.log
+
+# テスト関連
+tests/
+pytest.ini
+.pytest_cache/
+.coverage
+htmlcov/
+
+# 開発用ファイル
+requirements-dev.txt
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Git関連
+.git/
+.gitignore
+.gitattributes
+
+# Docker関連
+Dockerfile
+.dockerignore
+docker-compose*.yml
+
+# DevContainer関連
+.devcontainer/
+
+# CI/CD関連
+.github/
+cloudbuild.yaml
+
+# その他
+README.md
+*.md
+.DS_Store

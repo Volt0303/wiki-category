@@ -1,0 +1,82 @@
+steps:
+  # Step 1: Docker イメージのビルド
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '--target=runtime'
+      - '--tag=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_SERVICE_NAME}:$COMMIT_SHA'
+      - '--tag=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_SERVICE_NAME}:latest'
+      - '--cache-from=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_SERVICE_NAME}:latest'
+      - '--build-arg=BUILDKIT_INLINE_CACHE=1'
+      - '.'
+    timeout: 600s
+
+  # Step 2: イメージをプッシュ
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'push'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_SERVICE_NAME}:$COMMIT_SHA'
+
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'push'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_SERVICE_NAME}:latest'
+
+  # Step 3: Cloud Run にデプロイ
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'deploy'
+      - '${_SERVICE_NAME}'
+      - '--image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_SERVICE_NAME}:$COMMIT_SHA'
+      - '--region=${_REGION}'
+      - '--platform=managed'
+      - '--allow-unauthenticated'
+      - '--port=8080'
+      - '--memory=${_MEMORY}'
+      - '--cpu=${_CPU}'
+      - '--min-instances=${_MIN_INSTANCES}'
+      - '--max-instances=${_MAX_INSTANCES}'
+      - '--timeout=${_TIMEOUT}'
+      - '--concurrency=${_CONCURRENCY}'
+      # 環境設定
+      - '--set-env-vars=ENVIRONMENT=production'
+      - '--set-env-vars=LOG_DESTINATION=stdout'
+      - '--set-env-vars=LOG_LEVEL=INFO'
+      # データベース設定
+      - '--set-env-vars=VECTOR_DB_HOST=${_DB_HOST}'
+      - '--set-env-vars=VECTOR_DB_PORT=${_DB_PORT}'
+      - '--set-env-vars=VECTOR_DB_NAME=${_DB_NAME}'
+      - '--set-env-vars=VECTOR_DB_USER=${_DB_USER}'
+      - '--set-env-vars=VECTOR_DB_TABLE=${_DB_TABLE}'
+      # AI モデル設定
+      - '--set-env-vars=ENHANCEMENT_MODEL=${_ENHANCEMENT_MODEL}'
+      - '--set-env-vars=ENHANCEMENT_TEMPERATURE=${_ENHANCEMENT_TEMPERATURE}'
+      - '--set-env-vars=RAG_MODEL=${_RAG_MODEL}'
+      - '--set-env-vars=RAG_TEMPERATURE=${_RAG_TEMPERATURE}'
+      - '--set-env-vars=RAG_MAX_TOKENS=${_RAG_MAX_TOKENS}'
+      # 検索設定
+      - '--set-env-vars=VECTOR_SEARCH_LIMIT=${_VECTOR_SEARCH_LIMIT}'
+      - '--set-env-vars=VECTOR_SEARCH_THRESHOLD=${_VECTOR_SEARCH_THRESHOLD}'
+      # 認証設定
+      - '--set-env-vars=ENABLE_AUTH=true'
+      # シークレットなどの機密情報
+      - '--set-secrets=OPENAI_API_KEY=openai-api-key:latest'
+      - '--set-secrets=VECTOR_DB_PASSWORD=vector-db-password:latest'
+      - '--set-secrets=INTERNAL_API_KEY=internal-api-key:latest'
+
+timeout: 1200s
+
+substitutions:
+  _SERVICE_NAME: 'history-chatbot-api'
+  _REPOSITORY: 'my-rag-llm-images'  # Artifact Registry のリポジトリ名
+  _REGION: 'asia-northeast1'
+
+images:
+  - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_SERVICE_NAME}:$COMMIT_SHA'
+  - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_SERVICE_NAME}:latest'
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+  machineType: 'N1_HIGHCPU_8'
