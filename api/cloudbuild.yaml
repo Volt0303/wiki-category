@@ -33,6 +33,7 @@ steps:
       - '--image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_SERVICE_NAME}:$COMMIT_SHA'
       - '--region=${_REGION}'
       - '--platform=managed'
+      - '--service-account=${_SERVICE_ACCOUNT}'
       - '--allow-unauthenticated'
       - '--port=8080'
       - '--memory=${_MEMORY}'
