@@ -30,6 +30,53 @@ This tool provides a complete pipeline for processing Wikipedia data and buildin
 - **🎯 RAG Generation**: AI-powered answer generation from search results
 - **📈 Query Enhancement**: LLM-based query expansion for better search results
 
+### Execution Environment
+
+⚠️ **Important: ETL Processing Execution Environment**
+
+ETL processing is designed to be **executed in your local development environment**:
+
+#### Why Execute Locally?
+
+1. **Large Data Downloads**: Wikipedia dumps are 3-4GB in size
+2. **Resource-Intensive Processing**: Filtering, extraction, and chunking are time-consuming operations
+3. **OpenAI API Calls**: Generating tens of thousands of embeddings requires extended execution time
+4. **Cost Efficiency**: Running in cloud environments can be expensive
+
+#### Database Connection Target Selection
+
+While ETL processing runs locally, you can choose **where to load the final data**:
+
+```
+┌──────────────────────────────────────────────────────┐
+│ ETL Processing Executed in Local Environment        │
+├──────────────────────────────────────────────────────┤
+│ 1. Download (saved locally)                          │
+│ 2. Filter (processed locally)                        │
+│ 3. Extract (processed locally)                       │
+│ 4. Chunk (processed locally)                         │
+│ 5. Generate embeddings (processed locally)           │
+├──────────────────────────────────────────────────────┤
+│ 6. Initialize DB ────┐                               │
+│ 7. Load embeddings ──┼→ 【Select DB target here】    │
+└──────────────────────┘                               │
+                       │                                │
+        ┌──────────────┴──────────────┐                │
+        ↓                              ↓                │
+┌─────────────────┐      ┌─────────────────────┐      │
+│ Development DB  │      │ Production DB        │      │
+│ (docker-compose)│      │ (Neon, etc.)         │      │
+│ - For testing   │      │ - Production data    │      │
+└─────────────────┘      │ - Queried by API     │      │
+                         └─────────────────────┘      │
+```
+
+#### Recommended Workflow
+
+1. **Initial Testing**: Load data into local DB (docker-compose) to verify operation
+2. **Production Deployment**: Change connection target in `.env.db` to production DB (Neon, etc.) and reload data
+3. **API Deployment**: Deploy API/Frontend to production environment (connecting to the same production DB)
+
 ### Security
 
 This tool implements strict security measures:
@@ -50,6 +97,20 @@ pip install -r requirements-dev.txt
 ```
 
 ### Configuration
+
+⚠️ **Important: Database Environment Configuration**
+
+This system requires different database settings for development and production environments:
+
+- **Development Environment**: PostgreSQL is automatically started by `docker-compose.yml`
+  - Host: `db` (Docker internal network)
+  - Configuration: Set `VECTOR_DB_HOST=db` in `.env.db`
+
+- **Production Environment**: You need to prepare an external PostgreSQL service
+  - Recommended Service: [Neon](https://neon.com/) - Serverless Postgres with pgvector support
+  - Other Options: AWS RDS (enable pgvector extension), Google Cloud SQL, Supabase, etc.
+  - Requirements: **pgvector extension support is mandatory**
+  - Configuration: Set actual connection details in `.env.db`
 
 The system uses two configuration files:
 
@@ -119,12 +180,55 @@ RAG_MODEL=gpt-4o-mini
 RAG_TEMPERATURE=0.3
 RAG_MAX_TOKENS=2000
 
+# =============================================================================
 # PostgreSQL Vector Database Settings
+# =============================================================================
+# 
+# ⚠️ ETL Execution Environment and Database Connection Target
+# 
+# 【ETL Execution Location】
+# ETL processing (download, filter, extract, chunk, generate_embeddings) should
+# always be executed in your **local environment**.
+# Reason: Requires downloading and processing large amounts of data over extended periods
+# 
+# 【Database Connection Target】
+# init_vector_db.py and bulk_load_embeddings.py will connect to the database
+# specified in these settings.
+# 
+# Pattern 1: Testing in Development Environment
+#   1. Start local DB with: docker-compose up -d db
+#   2. Set VECTOR_DB_HOST=db (inside Docker) or localhost (from host)
+#   3. Run ETL → Data is loaded into local DB
+#   4. Start API/Frontend locally for testing
+# 
+# Pattern 2: Loading Data into Production DB
+#   1. Create production DB (e.g., Neon)
+#   2. Set VECTOR_DB_HOST=ep-xxx.us-east-2.aws.neon.tech (production DB host)
+#   3. Run ETL locally → Data is loaded into production DB
+#   4. Deploy API/Frontend to production (connecting to same production DB)
+# 
+# 💡 Recommended: Test with local DB first, then reload into production DB
+# 
+# =============================================================================
+
+# Database host
+# Development: 'db' (docker-compose service) or 'localhost' (host machine)
+# Production: Your external PostgreSQL host (e.g., ep-xxx.us-east-2.aws.neon.tech)
 VECTOR_DB_HOST=localhost
+
+# Database port (default PostgreSQL port is 5432)
 VECTOR_DB_PORT=5432
+
+# Database name (create this database before running)
 VECTOR_DB_NAME=vectordb
+
+# Database username
 VECTOR_DB_USER=postgres
+
+# Database password
 VECTOR_DB_PASSWORD=your_password_here
+
+# Table name for vector storage (LangChain will create this)
 VECTOR_DB_TABLE=langchain_pg_embedding
 
 # Collection Settings
@@ -134,6 +238,32 @@ TABLE_PREFIX=langchain_pg_
 ```
 
 ### Usage
+
+#### ⚠️ Pre-execution Checklist
+
+Before starting ETL processing, verify the following:
+
+1. **Execution Environment**: This ETL processing runs in your **local environment**
+2. **Database Connection Target**: Confirm which DB to connect to in `.env.db`
+   - Development testing: `VECTOR_DB_HOST=db` or `localhost`
+   - Production deployment: Neon or other production DB host
+3. **Disk Space**: Ensure at least 20GB of free space
+4. **OpenAI API Key**: Verify valid API key and sufficient credit balance
+
+#### Overall Data Flow
+
+```bash
+# Steps 1-5: Local data processing (.env.db DB settings not used)
+1. Download     → Saved to data/raw/
+2. Filter       → Saved to data/filtered/
+3. Extract      → Saved to data/json/
+4. Chunk        → Saved to data/chunked/
+5. Embed        → Saved to data/embedded/
+
+# Steps 6-7: Connect to DB specified in .env.db
+6. Init DB      → Create tables in specified DB
+7. Bulk Load    → Load data into specified DB (⚠️ Choose dev/prod here)
+```
 
 #### Basic Download
 
@@ -250,8 +380,12 @@ python generate_embeddings.py --dry-run
 
 Initialize PostgreSQL with pgvector extension:
 
+⚠️ **Important**: This command connects to the database specified in `.env.db`.
+If production DB is specified, tables will be created in production database.
+
 ```bash
 # Initialize database tables
+# ⚠️ Connects to DB specified in .env.db VECTOR_DB_HOST
 python init_vector_db.py
 
 # Check configuration and connections
@@ -268,8 +402,12 @@ python init_vector_db.py --force
 
 Load generated embeddings into PostgreSQL:
 
+⚠️ **Critical**: This command loads data into the database specified in `.env.db`.
+If production DB is specified, locally processed data will be loaded into production database.
+
 ```bash
 # Bulk load all embedding files
+# ⚠️ Loads data into DB specified in .env.db VECTOR_DB_HOST
 python bulk_load_embeddings.py
 
 # Load specific file only
@@ -378,6 +516,109 @@ python wiki_processor.py config --show
 
 # Validate configuration
 python wiki_processor.py config --validate
+```
+
+### Deployment Scenarios
+
+#### Scenario 1: Testing in Local Development Environment
+
+```bash
+# 1. Start local DB
+cd /path/to/project
+docker-compose up -d db
+
+# 2. Configure ETL (local DB connection)
+cd etl
+cp .env.example .env
+cp .env.db.example .env.db
+# Edit .env.db: Set VECTOR_DB_HOST=localhost (or db if running inside Docker)
+
+# 3. Execute ETL (in local environment)
+python wiki_processor.py download [URL]
+python wiki_processor.py filter data/raw/[file].xml.bz2
+python wiki_processor.py extract data/filtered/[file].xml.bz2
+python wiki_processor.py chunk
+python generate_embeddings.py
+python init_vector_db.py          # ← Creates tables in local DB
+python bulk_load_embeddings.py    # ← Loads data into local DB
+
+# 4. Start API/Frontend locally
+cd ../api
+python main.py  # ← Connects to local DB
+
+cd ../frontend
+npm run dev
+```
+
+#### Scenario 2: Deploying to Production Environment
+
+```bash
+# 1. Create production DB (e.g., Neon)
+# - Visit https://neon.com/ and create a project
+# - Obtain connection information
+
+# 2. Configure ETL (production DB connection)
+cd etl
+# Edit .env.db with production DB details:
+#   VECTOR_DB_HOST=ep-xxx-xxx.us-east-2.aws.neon.tech
+#   VECTOR_DB_PORT=5432
+#   VECTOR_DB_NAME=your_database_name
+#   VECTOR_DB_USER=your_username
+#   VECTOR_DB_PASSWORD=your_password
+
+# 3. Execute ETL (runs locally, loads to production DB)
+python wiki_processor.py download [URL]
+python wiki_processor.py filter data/raw/[file].xml.bz2
+python wiki_processor.py extract data/filtered/[file].xml.bz2
+python wiki_processor.py chunk
+python generate_embeddings.py
+python init_vector_db.py          # ← Creates tables in production DB
+python bulk_load_embeddings.py    # ← Loads data into production DB
+
+# 4. Deploy API/Frontend to production environment
+# - Deploy to Cloud Run, AWS Lambda, Vercel, etc.
+# - Configure environment variables to connect to same production DB
+```
+
+#### Scenario 3: Reloading Data (Updates)
+
+```bash
+# When you already have data in production DB and want to update with new data
+
+# 1. Process new data locally
+cd etl
+python wiki_processor.py download [new URL]
+# ... Continue with filter, extract, chunk, embed
+
+# 2. Connect to production DB (already configured in .env.db)
+python init_vector_db.py --force  # Recreate tables
+python bulk_load_embeddings.py    # Load new data
+
+# 3. Production API/Frontend automatically uses new data
+#    (No redeployment needed)
+```
+
+#### Scenario 4: Development to Production Migration
+
+```bash
+# Step 1: Test with development DB
+docker-compose up -d db
+cd etl
+# Set VECTOR_DB_HOST=localhost in .env.db
+# Run full ETL pipeline
+# Test API/Frontend locally
+
+# Step 2: Verify everything works
+# Check search results, test RAG answers
+
+# Step 3: Switch to production DB
+# Update .env.db with production DB credentials
+# Run only the database initialization and loading steps:
+python init_vector_db.py
+python bulk_load_embeddings.py  # Reuses locally processed data
+
+# Step 4: Deploy API/Frontend to production
+# No need to re-run data processing steps
 ```
 
 ### Directory Structure
@@ -490,6 +731,37 @@ psql -d vectordb -c "CREATE EXTENSION vector;"
 # Reset database tables
 python init_vector_db.py --force
 ```
+
+**Production Database Setup:**
+
+In development, `docker-compose.yml` provides PostgreSQL automatically. For production, you need an external database service.
+
+**Recommended Service: Neon** (https://neon.com/)
+- Built-in pgvector extension support
+- Serverless Postgres with automatic scaling
+- Free tier available for getting started
+
+**Setup Steps:**
+1. Create a Neon project at https://neon.com/
+2. Obtain database connection information
+3. Configure `.env.db` with production connection details:
+   ```
+   VECTOR_DB_HOST=ep-xxx-xxx.us-east-2.aws.neon.tech
+   VECTOR_DB_PORT=5432
+   VECTOR_DB_NAME=your_database_name
+   VECTOR_DB_USER=your_username
+   VECTOR_DB_PASSWORD=your_password
+   ```
+4. Enable pgvector extension (automatic in Neon)
+5. Run `python init_vector_db.py` to initialize tables
+
+**Alternative Services:**
+- **AWS RDS for PostgreSQL**: Requires manual pgvector extension installation
+- **Google Cloud SQL**: Check pgvector support availability
+- **Azure Database for PostgreSQL**: Verify pgvector extension support
+- **Supabase**: Built-in pgvector support
+
+⚠️ **Critical Note**: ETL processing runs **locally**, but data is loaded into the database specified in `.env.db`. When `.env.db` points to production DB, your locally processed data will be loaded into production.
 
 #### OpenAI API Issues
 
