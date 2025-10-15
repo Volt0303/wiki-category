@@ -47,16 +47,68 @@ For detailed information about each component, please refer to their respective 
 
 ## 🚀 Getting Started
 
+### Environment Overview
+
+This project supports different database configurations for development and production:
+
+#### ETL Processing Execution Environment
+- **Execution Location**: Local development environment
+- **Database Connection**: Development DB (docker-compose) or Production DB
+- **Purpose**: Download, process, vectorize Wikipedia data, and load into database
+
+⚠️ **Important**: ETL processes involve downloading and processing large amounts of data, so they should be **executed in your local environment**. By specifying a production database as the connection target in the final data loading step (`bulk_load_embeddings.py`), you can load locally processed data into the production database.
+
+#### Application (API/Frontend) Execution Environment
+- **Development**: Local environment (docker-compose + development DB)
+- **Production**: Cloud services + production DB (e.g., Neon)
+
+#### Database Configuration
+- **Development DB**: PostgreSQL started by `docker-compose.yml` (for local testing)
+- **Production DB**: External PostgreSQL service such as Neon (for production data storage)
+
 ### Prerequisites
 
 - Python 3.9+
 - Node.js 18+
 - PostgreSQL with pgvector extension
+  - **Development Environment**: PostgreSQL is automatically started by `docker-compose.yml`
+  - **Production Environment**: You need to prepare an external PostgreSQL service
+    - Recommended: [Neon](https://neon.com/) - Serverless Postgres with pgvector support
+    - Other options: AWS RDS, Google Cloud SQL, Azure Database for PostgreSQL, Supabase, etc.
+    - **Required**: pgvector extension support
 - OpenAI API key
+- Sufficient disk space (Wikipedia dump: 3-4GB, processed data: 10-20GB)
 
 ### Quick Start
 
-#### 1. ETL: Prepare Wikipedia Data
+#### 🔄 Data Flow
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ Local Environment (ETL Processing)                          │
+│  1. Wikipedia Download → Filter → Extract → Chunk → Embed  │
+│  2. Data Loading ─────────────────┐                         │
+└───────────────────────────────────│─────────────────────────┘
+                                    │
+                                    ↓
+                    ┌──────────────────────────┐
+                    │  Production DB (Neon etc)│
+                    │  - Vector embeddings     │
+                    │  - Wikipedia metadata    │
+                    └──────────────────────────┘
+                                    ↑
+                                    │ Query
+                                    │
+                    ┌──────────────────────────┐
+                    │  Production (Cloud Run)  │
+                    │  - API Server            │
+                    │  - Frontend              │
+                    └──────────────────────────┘
+```
+
+#### 1. ETL: Prepare Wikipedia Data (Run in Local Environment)
+
+⚠️ **Important**: Execute ETL processing in your **local environment**. Due to large data downloads and processing requirements, it should not be run in production environments.
 
 First, download and process Wikipedia articles to build the vector database:
 
@@ -70,26 +122,37 @@ pip install -r requirements.txt
 cp .env.example .env
 cp .env.db.example .env.db
 # Edit .env and .env.db with your settings
+# 
+# 【Database Configuration】
+# For development testing:
+#   - Start local DB with: docker-compose up -d db
+#   - Set VECTOR_DB_HOST=db (or localhost) in .env.db
+# 
+# For loading data into production DB:
+#   - Configure production DB (e.g., Neon) connection info in .env.db
+#   - Set VECTOR_DB_HOST, VECTOR_DB_PORT, VECTOR_DB_NAME, VECTOR_DB_USER, VECTOR_DB_PASSWORD
+#   - ETL runs locally, but final data will be loaded into production DB
 
-# Download Wikipedia dump
+# Download Wikipedia dump (downloaded locally)
 python wiki_processor.py download https://dumps.wikimedia.org/jawiki/latest/jawiki-latest-pages-articles.xml.bz2
 
-# Filter by category (e.g., "歴史" for history)
+# Filter by category (processed locally)
 python wiki_processor.py filter data/raw/jawiki-latest-pages-articles.xml.bz2 --categories "歴史"
 
-# Extract to JSON
+# Extract to JSON (processed locally)
 python wiki_processor.py extract data/filtered/[filtered-file].xml.bz2
 
-# Chunk text for embeddings
+# Chunk text (processed locally)
 python wiki_processor.py chunk
 
-# Generate embeddings
+# Generate embeddings (processed locally, uses OpenAI API)
 python generate_embeddings.py
 
-# Initialize vector database
+# Initialize vector database (connects to DB specified in .env.db)
 python init_vector_db.py
 
-# Load embeddings into database
+# Load embeddings into database (loads data into DB specified in .env.db)
+# ⚠️ If production DB is specified, data will be loaded into production database
 python bulk_load_embeddings.py
 ```
 
