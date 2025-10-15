@@ -63,8 +63,9 @@ export async function POST(req: Request) {
     console.log('Sending to external API:', JSON.stringify(chatRequest, null, 2));
     
     // 外部APIにPOSTしてストリームを直接プロキシ
+    const apiBaseUrl = process.env.CHAT_API_BASE_URL || 'http://host.docker.internal:8080';
     const response = await fetch(
-      'http://host.docker.internal:8080/api/v1/chat/stream',
+      `${apiBaseUrl}/api/v1/chat/stream`,
       {
         method: 'POST',
         headers: { 
