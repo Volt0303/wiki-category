@@ -236,32 +236,155 @@ mypy app/
 
 ## Deployment
 
-### Cloud Run
+### Cloud Run with Cloud Build
+
+This project uses Cloud Build for automated deployment to Cloud Run. The build configuration is defined in `cloudbuild.yaml`.
+
+**Important**: Before deploying, you must configure three secrets in Secret Manager:
+- `openai-api-key`: Your OpenAI API key
+- `vector-db-password`: Database password for PostgreSQL
+- `internal-api-key`: API key for authenticating requests to the chatbot API
+
+#### Prerequisites
+
+1. Enable required Google Cloud services:
+```bash
+gcloud services enable cloudbuild.googleapis.com
+gcloud services enable run.googleapis.com
+gcloud services enable artifactregistry.googleapis.com
+```
+
+2. Create Artifact Registry repository:
+```bash
+gcloud artifacts repositories create my-rag-llm-images \
+  --repository-format=docker \
+  --location=asia-northeast1
+```
+
+3. Store secrets in Secret Manager:
+```bash
+# OpenAI API Key
+echo -n "sk-your-api-key" | gcloud secrets create openai-api-key --data-file=-
+
+# Database Password
+echo -n "your-db-password" | gcloud secrets create vector-db-password --data-file=-
+
+# Internal API Key for authentication
+echo -n "your-internal-api-key" | gcloud secrets create internal-api-key --data-file=-
+```
+
+4. Grant Secret Manager access to Cloud Run service account:
+```bash
+gcloud secrets add-iam-policy-binding openai-api-key \
+  --member="serviceAccount:YOUR_SERVICE_ACCOUNT@PROJECT_ID.iam.gserviceaccount.com" \
+  --role="roles/secretmanager.secretAccessor"
+
+gcloud secrets add-iam-policy-binding vector-db-password \
+  --member="serviceAccount:YOUR_SERVICE_ACCOUNT@PROJECT_ID.iam.gserviceaccount.com" \
+  --role="roles/secretmanager.secretAccessor"
+
+gcloud secrets add-iam-policy-binding internal-api-key \
+  --member="serviceAccount:YOUR_SERVICE_ACCOUNT@PROJECT_ID.iam.gserviceaccount.com" \
+  --role="roles/secretmanager.secretAccessor"
+```
+
+#### Deploy with Cloud Build
+
+Deploy using the Cloud Build configuration:
 
 ```bash
-# Build Docker image
-docker build -t history-chatbot .
-
-# Deploy to Cloud Run
-gcloud run deploy history-chatbot \
-  --image history-chatbot \
-  --platform managed \
-  --region asia-northeast1 \
-  --set-env-vars ENVIRONMENT=production,LOG_DESTINATION=stdout
+gcloud builds submit --config cloudbuild.yaml \
+  --substitutions=_SERVICE_NAME=history-chatbot-api,_REGION=asia-northeast1,_REPOSITORY=my-rag-llm-images
 ```
+
+#### Cloud Build Configuration
+
+The `cloudbuild.yaml` file contains:
+- Docker image build with caching
+- Push to Artifact Registry
+- Cloud Run deployment with all necessary environment variables and secrets
+
+You can customize deployment settings by modifying the substitution variables in Cloud Build trigger or command line:
+
+```bash
+gcloud builds submit --config cloudbuild.yaml \
+  --substitutions=\
+_SERVICE_NAME=history-chatbot-api,\
+_REGION=asia-northeast1,\
+_REPOSITORY=my-rag-llm-images,\
+_MEMORY=2Gi,\
+_CPU=2,\
+_MIN_INSTANCES=0,\
+_MAX_INSTANCES=10,\
+_TIMEOUT=300,\
+_CONCURRENCY=80,\
+_DB_HOST=your-db-host,\
+_DB_PORT=5432,\
+_DB_NAME=vector_db,\
+_DB_USER=postgres,\
+_DB_TABLE=embeddings,\
+_ENHANCEMENT_MODEL=gpt-4o-mini,\
+_ENHANCEMENT_TEMPERATURE=0.1,\
+_RAG_MODEL=gpt-4o-mini,\
+_RAG_TEMPERATURE=0.3,\
+_RAG_MAX_TOKENS=2000,\
+_VECTOR_SEARCH_LIMIT=5,\
+_VECTOR_SEARCH_THRESHOLD=0.4,\
+_SERVICE_ACCOUNT=YOUR_SERVICE_ACCOUNT@PROJECT_ID.iam.gserviceaccount.com
+```
+
+#### Set up Cloud Build Trigger (Optional)
+
+For automatic deployment on git push:
+
+```bash
+gcloud builds triggers create github \
+  --repo-name=YOUR_REPO_NAME \
+  --repo-owner=YOUR_GITHUB_USERNAME \
+  --branch-pattern="^main$" \
+  --build-config=cloudbuild.yaml \
+  --substitutions=_SERVICE_NAME=history-chatbot-api,_REGION=asia-northeast1,_REPOSITORY=my-rag-llm-images
+```
+
+**Note**: You can also configure substitution variables through the Cloud Build GUI:
+1. Navigate to Cloud Build > Triggers in the Google Cloud Console
+2. Create or edit a trigger
+3. In the "Substitution variables" section, add your custom variables (e.g., `_DB_HOST`, `_MEMORY`, `_CPU`, etc.)
+4. These GUI-configured variables will override the default values in `cloudbuild.yaml`
 
 ### Environment Variables (Production)
 
+Environment variables are configured in `cloudbuild.yaml`:
+
 ```bash
+# Application settings
 ENVIRONMENT=production
 LOG_DESTINATION=stdout
-ENABLE_AUTH=true
-INTERNAL_API_KEY=your-secure-production-key
-
-# Additional production settings
-RAG_MODEL=gpt-4o-mini
-ENHANCEMENT_MODEL=gpt-4o-mini
 LOG_LEVEL=INFO
+ENABLE_AUTH=true
+
+# Database settings (configured via substitutions)
+VECTOR_DB_HOST=${_DB_HOST}
+VECTOR_DB_PORT=${_DB_PORT}
+VECTOR_DB_NAME=${_DB_NAME}
+VECTOR_DB_USER=${_DB_USER}
+VECTOR_DB_TABLE=${_DB_TABLE}
+
+# AI model settings (configured via substitutions)
+ENHANCEMENT_MODEL=${_ENHANCEMENT_MODEL}
+ENHANCEMENT_TEMPERATURE=${_ENHANCEMENT_TEMPERATURE}
+RAG_MODEL=${_RAG_MODEL}
+RAG_TEMPERATURE=${_RAG_TEMPERATURE}
+RAG_MAX_TOKENS=${_RAG_MAX_TOKENS}
+
+# Search settings (configured via substitutions)
+VECTOR_SEARCH_LIMIT=${_VECTOR_SEARCH_LIMIT}
+VECTOR_SEARCH_THRESHOLD=${_VECTOR_SEARCH_THRESHOLD}
+
+# Secrets (stored in Secret Manager)
+OPENAI_API_KEY=<from Secret Manager>
+VECTOR_DB_PASSWORD=<from Secret Manager>
+INTERNAL_API_KEY=<from Secret Manager>
 ```
 
 ## Frontend Integration

@@ -56,11 +56,18 @@ cp env.local.example .env.local
 Edit `.env.local` and configure the following variables:
 
 ```bash
+# ===== API Configuration =====
+
+# Backend API base URL (without trailing slash)
+# Development: http://host.docker.internal:8080 (default)
+# Production: https://api.production.example.com
+CHAT_API_BASE_URL=http://host.docker.internal:8080
+
 # Maximum chat history count to send to external API
 MAX_CHAT_HISTORY=6
 
 # ===== Simple Authentication Settings =====
-# This authentication is a simple authentication 
+# This authentication is a simple authentication
 # without a database for temporary personal use.
 
 # JWT secret key for session signing (32+ characters recommended)
@@ -85,9 +92,19 @@ Access http://localhost:3000 in your browser
 
 ### 3. External API Requirements
 
-The following endpoint must be running:
+The BFF layer connects to your backend API endpoint. Configure the base URL in `.env.local`:
 
-- `http://host.docker.internal:8080/api/v1/chat/stream`
+**Development (default)**:
+
+- Base URL: `http://host.docker.internal:8080`
+- Endpoint: `/api/v1/chat/stream`
+
+**Production**:
+Set `CHAT_API_BASE_URL` in your environment:
+
+```bash
+CHAT_API_BASE_URL=https://api.production.example.com
+```
 
 Response format (OpenAI-compatible SSE):
 
@@ -279,13 +296,12 @@ See `TEST_SUMMARY.md` for detailed test information.
 
 1. **External API Endpoint**
 
-   - Currently uses `/api/v1/chat/stream`
+   - Configure via `CHAT_API_BASE_URL` environment variable
+   - Default: `http://host.docker.internal:8080` (development)
+   - Production: Set to your actual API domain (e.g., `https://api.production.example.com`)
+   - Endpoint path: `/api/v1/chat/stream` (fixed)
    - Must return OpenAI-compatible SSE format with message IDs
-   - If your API uses `?streaming=true` parameter, modify line 67 in `route.ts`:
-
-   ```typescript
-   "http://host.docker.internal:8080/api/v1/chat?streaming=true";
-   ```
+   - If your API uses a different endpoint path, modify the fetch URL in `route.ts`
 
 2. **Authentication**
 
